@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frota · Prefeitura de Parauapebas</title>
+<meta name="description" content="Controle em tempo real dos veículos locados para a prefeitura: mapa, secretarias, gasolina e km.">
+<meta name="theme-color" content="#0A0A0A">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+:root{
+  --bg:#0A0A0A; --surface:#121212; --surface2:#181818; --line:#262626;
+  --text:#F2F2F2; --muted:#9C9C9C; --neon:#39FF14; --neon-soft:rgba(57,255,20,.12);
+  --danger:#FF5C5C; --warn:#FFC53D;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;font-size:15px;line-height:1.45;-webkit-font-smoothing:antialiased;padding-bottom:84px}
+button{font-family:inherit}
+h1,h2,h3,p{margin:0}
+
+/* topo */
+.top{position:sticky;top:0;z-index:40;background:rgba(10,10,10,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.brand{display:flex;align-items:baseline;gap:8px;min-width:0}
+.brand b{font-size:19px;letter-spacing:-.02em;white-space:nowrap}
+.brand span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.top-right{display:flex;align-items:center;gap:8px;flex:0 0 auto}
+.live{display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;color:var(--neon);border:1px solid rgba(57,255,20,.35);background:var(--neon-soft);padding:4px 9px;border-radius:999px;white-space:nowrap}
+.live i{width:7px;height:7px;border-radius:50%;background:var(--neon);animation:pulse 1.6s infinite}
+.live.is-demo{color:var(--warn);border-color:rgba(255,197,61,.35);background:rgba(255,197,61,.1)}
+.live.is-demo i{background:var(--warn)}
+@keyframes pulse{0%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.8)}100%{opacity:1;transform:scale(1)}}
+.top-btn{appearance:none;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:12px;font-weight:600;padding:6px 10px;border-radius:999px;cursor:pointer}
+
+/* chips de secretaria */
+.chips{display:flex;gap:8px;overflow-x:auto;padding:10px 16px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:999px;padding:7px 12px;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;display:flex;align-items:center;gap:6px}
+.chip i{width:8px;height:8px;border-radius:50%;background:var(--c,#39FF14);display:inline-block}
+.chip.is-on{background:var(--neon);color:#0A0A0A;border-color:var(--neon)}
+.chip.is-on i{background:#0A0A0A}
+
+/* mapa */
+#map{height:46vh;min-height:300px;width:100%;background:#111;border-top:1px solid var(--line);border-bottom:1px solid var(--line);z-index:1}
+.map-fail{padding:40px 16px;text-align:center;color:var(--muted);font-size:13px}
+.fb-map{position:relative;overflow:hidden;background:#0d0d0d}
+.fb-grid{position:absolute;inset:0;background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);background-size:44px 44px}
+.fb-label{position:absolute;left:12px;bottom:10px;font-size:10px;color:#666;letter-spacing:.08em;text-transform:uppercase;pointer-events:none}
+.fb-car{position:absolute;width:36px;height:36px;margin:-18px 0 0 -18px;cursor:pointer;transition:left .9s linear,top .9s linear}
+.car-marker{background:none;border:0}
+#map .maplibregl-canvas{filter:invert(1) hue-rotate(180deg) brightness(.95) contrast(1.05) saturate(.9)}
+.car3d{width:40px;height:40px;perspective:220px;cursor:pointer;will-change:transform}
+.car3d-in{width:100%;height:100%;transform-style:preserve-3d;transition:transform .9s linear}
+.car3d svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.65))}
+.maplibregl-ctrl-group{background:#161616 !important;border:1px solid #2a2a2a}
+.maplibregl-ctrl-group button+button{border-top:1px solid #2a2a2a}
+.maplibregl-ctrl-group button span{filter:invert(1)}
+.maplibregl-ctrl-attrib{background:rgba(10,10,10,.7) !important;color:#8a8a8a !important;font-size:10px}
+.maplibregl-ctrl-attrib a{color:#8a8a8a !important}
+.car-dot{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:#0A0A0A;border:2px solid var(--c);box-shadow:0 0 0 4px rgba(0,0,0,.5),0 0 14px var(--c);color:var(--c);position:relative}
+.car-dot svg{width:19px;height:19px;fill:currentColor}
+.car-dot.is-moving::after{content:"";position:absolute;inset:-8px;border-radius:50%;border:2px solid var(--c);opacity:.5;animation:ring 1.8s infinite}
+@keyframes ring{0%{transform:scale(.7);opacity:.6}100%{transform:scale(1.35);opacity:0}}
+.leaflet-container{background:#111}
+.leaflet-control-attribution{background:rgba(10,10,10,.7)!important;color:#777!important;font-size:9px!important}
+.leaflet-control-attribution a{color:#999!important}
+
+/* views */
+.view{display:none;padding:14px 16px 8px}
+.view.is-on{display:block}
+.sec-head{margin-bottom:12px}
+.sec-head h2{font-size:17px;letter-spacing:-.01em}
+.sec-head p{font-size:12.5px;color:var(--muted)}
+
+/* lista de veículos */
+.grp{margin-bottom:18px}
+.grp-h{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:8px}
+.grp-h i{width:8px;height:8px;border-radius:50%;background:var(--c)}
+.vcard{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:8px;cursor:pointer}
+.vcard:active{background:var(--surface2)}
+.vcard-ic{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;background:var(--surface2);border:1px solid var(--line);color:var(--c);flex:0 0 auto}
+.vcard-ic svg{width:20px;height:20px;fill:currentColor}
+.vcard-mid{flex:1;min-width:0}
+.vcard-mid b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vcard-mid span{font-size:11.5px;color:var(--muted)}
+.vcard-right{text-align:right;flex:0 0 auto}
+.vcard-right b{display:block;font-size:13px}
+.vcard-right span{font-size:11px;color:var(--muted)}
+.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--muted);margin-right:4px}
+.dot.on{background:var(--neon)}
+.dot.off{background:var(--danger)}
+
+/* abastecimentos */
+.sum{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:14px}
+.sum div{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:10px;min-width:0}
+.sum span{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.sum b{font-size:14px;white-space:nowrap;letter-spacing:-.01em}
+.abast{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:11px 12px;margin-bottom:8px}
+.abast-ic{width:34px;height:34px;border-radius:10px;background:var(--surface2);display:flex;align-items:center;justify-content:center;color:var(--warn);flex:0 0 auto}
+.abast-ic svg{width:18px;height:18px;fill:currentColor}
+.abast-mid{flex:1;min-width:0}
+.abast-mid b{display:block;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abast-mid span{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.abast-right{text-align:right;flex:0 0 auto}
+.abast-right b{display:block;font-size:13.5px}
+.abast-right span{font-size:11px;color:var(--muted)}
+.btn-neon{appearance:none;border:0;background:var(--neon);color:#0A0A0A;font-weight:700;font-size:13.5px;padding:11px 16px;border-radius:12px;cursor:pointer;width:100%}
+.btn-ghost{appearance:none;border:1px solid var(--line);background:transparent;color:var(--text);font-weight:600;font-size:13px;padding:10px 14px;border-radius:12px;cursor:pointer;width:100%}
+
+/* km */
+.km-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin-bottom:10px}
+.km-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.km-top b{font-size:14px}
+.km-top span{font-size:11.5px;color:var(--muted)}
+.km-nums{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.km-nums div{background:var(--surface2);border-radius:10px;padding:8px}
+.km-nums span{display:block;font-size:10.5px;color:var(--muted)}
+.km-nums b{font-size:14px}
+.km-bars{display:flex;align-items:flex-end;gap:4px;height:40px;margin-top:10px}
+.km-bars i{flex:1;background:rgba(57,255,20,.22);border-radius:3px 3px 0 0;min-height:3px}
+.km-bars i.is-hoje{background:var(--neon)}
+.km-days{display:flex;gap:4px;margin-top:3px}
+.km-days span{flex:1;text-align:center;font-size:9px;color:var(--muted)}
+
+/* sheet */
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--surface);border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:8px 16px calc(18px + env(safe-area-inset-bottom));transform:translateY(110%);transition:transform .25s ease;max-height:82vh;overflow-y:auto;box-shadow:0 -12px 40px rgba(0,0,0,.6)}
+.sheet.is-open{transform:translateY(0)}
+.sheet-grab{width:38px;height:4px;border-radius:2px;background:#333;margin:0 auto 10px}
+.sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.sheet-head h2{font-size:18px;letter-spacing:-.01em}
+.sheet-head p{font-size:12px;color:var(--muted);margin-top:2px}
+.sheet-x{appearance:none;border:1px solid var(--line);background:var(--surface2);color:var(--text);width:32px;height:32px;border-radius:50%;font-size:18px;line-height:1;cursor:pointer;flex:0 0 auto}
+.sh-status{display:flex;align-items:center;gap:8px;margin:10px 0 12px;flex-wrap:wrap}
+.pill{font-size:11.5px;font-weight:700;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--surface2);color:var(--muted)}
+.pill.moving{color:var(--neon);border-color:rgba(57,255,20,.4);background:var(--neon-soft)}
+.pill.stopped{color:var(--warn);border-color:rgba(255,197,61,.35);background:rgba(255,197,61,.1)}
+.pill.offline{color:var(--danger);border-color:rgba(255,92,92,.35);background:rgba(255,92,92,.1)}
+.sh-upd{font-size:11.5px;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kpi{background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:10px}
+.kpi span{display:block;font-size:10.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.kpi b{display:block;font-size:17px;letter-spacing:-.01em;margin-top:2px}
+.kpi small{font-size:10px;color:var(--muted)}
+.fuel{margin-top:12px;background:var(--surface2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.fuel-top{display:flex;justify-content:space-between;align-items:baseline}
+.fuel-top span{font-size:12px;color:var(--muted)}
+.fuel-top b{font-size:16px}
+.bar{height:8px;border-radius:4px;background:#222;margin:8px 0 10px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:4px;background:var(--neon);transition:width .4s}
+.bar i.low{background:var(--danger)}
+.bar i.mid{background:var(--warn)}
+.fuel p{font-size:12px;color:var(--muted);margin-top:3px}
+.sh-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+
+/* tabbar */
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:50;display:grid;grid-template-columns:repeat(4,1fr);background:rgba(10,10,10,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.tabbar button{appearance:none;border:0;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;border-radius:12px;font-size:10.5px;font-weight:600;cursor:pointer;min-height:54px}
+.tabbar button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tabbar button.is-on{color:var(--neon)}
+.tabbar button.is-on svg{filter:drop-shadow(0 0 7px rgba(57,255,20,.5))}
+
+/* modal */
+.modal{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.7);display:none;align-items:flex-end;justify-content:center;padding:0}
+.modal.is-open{display:flex}
+.modal-card{background:var(--surface);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom));width:100%;max-width:520px;max-height:90vh;overflow-y:auto}
+.modal-card h3{font-size:17px;margin-bottom:4px}
+.modal-card p{font-size:12.5px;color:var(--muted);margin-bottom:12px}
+.modal-card label{display:block;font-size:11.5px;color:var(--muted);margin-bottom:10px}
+.modal-card input,.modal-card select{display:block;width:100%;margin-top:4px;background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:10px;padding:11px 12px;font-size:15px;font-family:inherit}
+.modal-card input:focus,.modal-card select:focus{outline:1px solid var(--neon);border-color:var(--neon)}
+.modal-card .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.modal-card .btn-neon{margin-top:6px}
+.modal-card .btn-ghost{margin-top:8px}
+.modal-x{float:right;appearance:none;border:0;background:transparent;color:var(--muted);font-size:22px;line-height:1;cursor:pointer;padding:0 4px}
+
+/* vazio */
+.empty{text-align:center;padding:30px 16px;color:var(--muted);font-size:13px}
+.empty b{display:block;color:var(--text);font-size:15px;margin-bottom:6px}
+.empty .btn-neon{margin-top:14px}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%) translateY(20px);background:#1E1E1E;border:1px solid var(--line);color:var(--text);font-size:13px;padding:10px 14px;border-radius:12px;z-index:90;opacity:0;pointer-events:none;transition:all .25s;max-width:88vw;text-align:center}
+.toast.is-on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+@media (min-width:760px){
+  body{max-width:1100px;margin:0 auto}
+  #map{height:58vh}
+  .view{padding:18px 16px 8px}
+  .kpis{grid-template-columns:repeat(3,1fr)}
+}
+@media (prefers-reduced-motion:reduce){
+  .car-dot.is-moving::after{animation:none}
+  .live i{animation:none}
+  .sheet{transition:none}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand"><b>Frota</b><span>Parauapebas</span></div>
+  <div class="top-right">
+    <span class="live is-demo" id="live-pill"><i></i><span id="live-txt">Demonstração</span></span>
+    <button class="top-btn" id="btn-conta">Entrar</button>
+  </div>
+</header>
+
+<div class="chips" id="chips"></div>
+
+<main>
+  <section class="view is-on" id="view-mapa">
+    <div id="map"></div>
+  </section>
+
+  <section class="view" id="view-veiculos">
+    <div class="sec-head"><h2>Veículos</h2><p id="veiculos-sub">Por secretaria</p></div>
+    <div id="veiculos-list"></div>
+  </section>
+
+  <section class="view" id="view-abast">
+    <div class="sec-head"><h2>Gasolina</h2><p>Abastecimentos registrados</p></div>
+    <div class="sum" id="abast-sum"></div>
+    <button class="btn-neon" id="btn-novo-abast" style="margin-bottom:14px">+ Novo abastecimento</button>
+    <div id="abast-list"></div>
+  </section>
+
+  <section class="view" id="view-km">
+    <div class="sec-head"><h2>Quilometragem</h2><p>KM rodado por veículo, últimos 7 dias</p></div>
+    <div id="km-list"></div>
+  </section>
+</main>
+
+<div class="sheet" id="sheet" aria-hidden="true">
+  <div class="sheet-grab"></div>
+  <div class="sheet-head">
+    <div>
+      <h2 id="sh-modelo">—</h2>
+      <p id="sh-sub">—</p>
+    </div>
+    <button class="sheet-x" id="sh-close" aria-label="Fechar">×</button>
+  </div>
+  <div class="sh-status">
+    <span class="pill" id="sh-status">—</span>
+    <span class="sh-upd" id="sh-upd">—</span>
+  </div>
+  <div class="kpis">
+    <div class="kpi"><span>KM atual</span><b id="sh-km">—</b><small>hodômetro</small></div>
+    <div class="kpi"><span>KM hoje</span><b id="sh-hoje">—</b><small>rodados hoje</small></div>
+    <div class="kpi"><span>KM ontem</span><b id="sh-ontem">—</b><small>rodados ontem</small></div>
+  </div>
+  <div class="fuel">
+    <div class="fuel-top"><span>Gasolina</span><b id="sh-nivel">—</b></div>
+    <div class="bar"><i id="sh-bar"></i></div>
+    <p id="sh-abast">—</p>
+    <p id="sh-cons">—</p>
+  </div>
+  <div class="sh-actions">
+    <button class="btn-ghost" id="sh-abrir-abast">Abastecimentos</button>
+    <button class="btn-ghost" id="sh-abrir-km">Histórico de KM</button>
+  </div>
+</div>
+
+<nav class="tabbar" id="tabbar">
+  <button data-tab="mapa" class="is-on">
+    <svg viewBox="0 0 24 24"><path d="M12 21s7-5.6 7-11a7 7 0 1 0-14 0c0 5.4 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/></svg>
+    Mapa
+  </button>
+  <button data-tab="veiculos">
+    <svg viewBox="0 0 24 24"><path d="M5 11l1.5-4.5A2 2 0 0 1 8.4 5h7.2a2 2 0 0 1 1.9 1.5L19 11v6a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H8v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-6z"/><circle cx="7.5" cy="14" r="1"/><circle cx="16.5" cy="14" r="1"/></svg>
+    Veículos
+  </button>
+  <button data-tab="abast">
+    <svg viewBox="0 0 24 24"><path d="M4 20V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14"/><path d="M3 20h12"/><path d="M14 10h2a2 2 0 0 1 2 2v4a1.5 1.5 0 0 0 3 0V9l-2.5-2.5"/><path d="M7 8h4"/></svg>
+    Gasolina
+  </button>
+  <button data-tab="km">
+    <svg viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-5"/><circle cx="12" cy="18" r="1.4"/></svg>
+    KM
+  </button>
+</nav>
+
+<div class="modal" id="modal-abast">
+  <div class="modal-card">
+    <button class="modal-x" data-close="modal-abast">×</button>
+    <h3>Novo abastecimento</h3>
+    <p>Registre litros, valor e o km do hodômetro.</p>
+    <form id="form-abast">
+      <label>Veículo<select id="ab-veic" required></select></label>
+      <div class="row2">
+        <label>Data<input type="date" id="ab-data" required></label>
+        <label>Litros<input type="number" step="0.01" id="ab-litros" inputmode="decimal" required></label>
+      </div>
+      <div class="row2">
+        <label>Valor total (R$)<input type="number" step="0.01" id="ab-valor" inputmode="decimal" required></label>
+        <label>Hodômetro (km)<input type="number" id="ab-km" inputmode="numeric" required></label>
+      </div>
+      <label>Posto<input type="text" id="ab-posto" placeholder="Ex.: Posto Ipiranga Centro"></label>
+      <button class="btn-neon" type="submit">Salvar abastecimento</button>
+    </form>
+  </div>
+</div>
+
+<div class="modal" id="modal-login">
+  <div class="modal-card">
+    <button class="modal-x" data-close="modal-login">×</button>
+    <h3>Entrar no banco</h3>
+    <p>Use o mesmo login do painel do Brik. Sem login, o painel fica na demonstração.</p>
+    <form id="form-login">
+      <label>E-mail<input type="email" id="lg-email" autocomplete="username" required></label>
+      <label>Senha<input type="password" id="lg-senha" autocomplete="current-password" required></label>
+      <button class="btn-neon" type="submit">Entrar</button>
+    </form>
+    <button class="btn-ghost" id="lg-demo">Continuar na demonstração</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  var CFG = {
+    apiKey: "AIzaSyBBaeykZP-8xQPS9Z1MBFzXFjIVACcRrno",
+    authDomain: "brik-app-91c6a.firebaseapp.com",
+    projectId: "brik-app-91c6a",
+    storageBucket: "brik-app-91c6a.firebasestorage.app",
+    messagingSenderId: "846453883027",
+    appId: "1:846453883027:web:14bfe22852dbb49bd50d66"
+  };
+
+  var SEC_COLORS = {
+    'Administração': '#39FF14',
+    'Saúde': '#4CC9F0',
+    'Educação': '#FFC53D',
+    'Obras': '#FF7A45',
+    'Assistência Social': '#C77DFF',
+    'Meio Ambiente': '#2EC4B6'
+  };
+  var SEC_ORDER = ['Administração', 'Saúde', 'Educação', 'Obras', 'Assistência Social', 'Meio Ambiente'];
+
+  var CAR_SVG = '<svg viewBox="0 0 24 24"><path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/></svg>';
+
+  var DEMO_VEICULOS = [
+    { id: 'v1', placa: 'QDA4A21', modelo: 'Fiat Cronos', marca: 'Fiat', ano: 2023, secretaria: 'Administração', motorista: 'Raimundo Silva', cor: 'Prata', hodometro: 48320, tanque: 47, nivel: 62, vel: 38 },
+    { id: 'v2', placa: 'QDB7C33', modelo: 'Toyota Hilux', marca: 'Toyota', ano: 2022, secretaria: 'Administração', motorista: 'Edilson Souza', cor: 'Branca', hodometro: 72150, tanque: 80, nivel: 45, vel: 44 },
+    { id: 'v3', placa: 'QDC2E45', modelo: 'Fiat Doblò', marca: 'Fiat', ano: 2021, secretaria: 'Saúde', motorista: 'Marcos Alves', cor: 'Branca', hodometro: 61480, tanque: 60, nivel: 78, vel: 33 },
+    { id: 'v4', placa: 'QDD9F12', modelo: 'Renault Master Ambulância', marca: 'Renault', ano: 2020, secretaria: 'Saúde', motorista: 'Sandra Lima', cor: 'Branca', hodometro: 88900, tanque: 100, nivel: 30, vel: 52 },
+    { id: 'v5', placa: 'QDE1G78', modelo: 'VW Saveiro', marca: 'Volkswagen', ano: 2022, secretaria: 'Educação', motorista: 'Cleber Nunes', cor: 'Branca', hodometro: 39220, tanque: 55, nivel: 55, vel: 36 },
+    { id: 'v6', placa: 'QDF5H90', modelo: 'Fiat Strada', marca: 'Fiat', ano: 2023, secretaria: 'Educação', motorista: 'Jonas Pereira', cor: 'Prata', hodometro: 27640, tanque: 55, nivel: 88, vel: 41 },
+    { id: 'v7', placa: 'QDG3J56', modelo: 'Ford Ranger', marca: 'Ford', ano: 2021, secretaria: 'Obras', motorista: 'Val Ferreira', cor: 'Branca', hodometro: 95310, tanque: 80, nivel: 22, vel: 29 },
+    { id: 'v8', placa: 'QDH8K02', modelo: 'VW Amarok', marca: 'Volkswagen', ano: 2020, secretaria: 'Obras', motorista: 'Dilson Rocha', cor: 'Prata', hodometro: 110450, tanque: 80, nivel: 67, vel: 47 },
+    { id: 'v9', placa: 'QDI6L34', modelo: 'Fiat Uno', marca: 'Fiat', ano: 2019, secretaria: 'Assistência Social', motorista: 'Rita Campos', cor: 'Branca', hodometro: 54870, tanque: 48, nivel: 40, vel: 31 },
+    { id: 'v10', placa: 'QDJ2M67', modelo: 'Toyota Hilux', marca: 'Toyota', ano: 2021, secretaria: 'Meio Ambiente', motorista: 'Paulo Mendes', cor: 'Prata', hodometro: 66200, tanque: 80, nivel: 74, vel: 39 }
+  ];
+
+  var state = {
+    mode: 'demo',
+    veiculos: [],
+    abast: [],
+    kmDiario: {},
+    filtro: 'todas',
+    sel: null,
+    tab: 'mapa',
+    map: null,
+    markers: {},
+    unsubs: [],
+    user: null
+  };
+
+  /* ---------- util ---------- */
+  function $(id) { return document.getElementById(id); }
+  function fmtNum(n, d) { return Number(n || 0).toLocaleString('pt-BR', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }); }
+  function fmtBRL(n) { return 'R$ ' + fmtNum(n, 2); }
+  function fmtKm(n) { return fmtNum(Math.round(n || 0)) + ' km'; }
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function dateStr(d) { d = d || new Date(); return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+  function yesterdayStr() { var d = new Date(); d.setDate(d.getDate() - 1); return dateStr(d); }
+  function haversine(a, b, c, d) {
+    var R = 6371, p = Math.PI / 180;
+    var dLat = (c - a) * p, dLng = (d - b) * p;
+    var x = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(a * p) * Math.cos(c * p) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return 2 * R * Math.asin(Math.sqrt(x));
+  }
+  function toast(msg) {
+    var t = $('toast'); t.textContent = msg; t.classList.add('is-on');
+    clearTimeout(t._tm); t._tm = setTimeout(function () { t.classList.remove('is-on'); }, 2600);
+  }
+  function secColor(s) { return SEC_COLORS[s] || '#39FF14'; }
+  function getVeiculo(id) { for (var i = 0; i < state.veiculos.length; i++) if (state.veiculos[i].id === id) return state.veiculos[i]; return null; }
+  function isMoving(v) { return v.vel > 3 && (Date.now() - (v.ts || 0)) < 120000; }
+  function isOffline(v) { return (Date.now() - (v.ts || 0)) > 180000; }
+
+  /* ---------- demo ---------- */
+  function makeRoute(lat0, lng0, heading, steps, stepKm) {
+    var pts = [[lat0, lng0]], lat = lat0, lng = lng0, h = heading;
+    for (var i = 0; i < steps; i++) {
+      h += (Math.random() - 0.5) * 55;
+      var d = stepKm * (0.7 + Math.random() * 0.6);
+      var rad = h * Math.PI / 180;
+      lat += (d / 111) * Math.cos(rad);
+      lng += (d / (111 * Math.cos(lat * Math.PI / 180))) * Math.sin(rad);
+      pts.push([lat, lng]);
+    }
+    return pts;
+  }
+
+  function initDemo() {
+    state.veiculos = DEMO_VEICULOS.map(function (v) {
+      var o = {};
+      for (var k in v) o[k] = v[k];
+      o._rota = makeRoute(-6.0678 + (Math.random() - 0.5) * 0.04, -49.9020 + (Math.random() - 0.5) * 0.04, Math.random() * 360, 6, 1.0);
+      o._i = 0; o._t = 0; o._dir = 1;
+      o.lat = o._rota[0][0]; o.lng = o._rota[0][1];
+      o.ts = Date.now();
+      o.kmHoje = Math.round(20 + Math.random() * 120);
+      o.kmHist = [];
+      for (var d = 6; d >= 1; d--) o.kmHist.push(Math.round(40 + Math.random() * 140));
+      o.kmHist.push(o.kmHoje);
+      o.kmOntem = o.kmHist[5];
+      o.kmMes = Math.round(600 + Math.random() * 1400);
+      return o;
+    });
+    state.abast = demoAbast();
+  }
+
+  function demoAbast() {
+    var out = [], hoje = new Date();
+    var postos = ['Posto Ipiranga Centro', 'Posto Shell Av. Brasil', 'Posto Petrobras Rodovia', 'Posto ALE'];
+    state.veiculos.forEach(function (v, idx) {
+      var n = 2;
+      for (var k = 0; k < n; k++) {
+        var d = new Date(hoje); d.setDate(d.getDate() - (2 + idx * 2 + k * 9));
+        var litros = Math.round((25 + Math.random() * 35) * 10) / 10;
+        var preco = 5.89;
+        out.push({
+          id: 'a' + idx + '_' + k,
+          veiculoId: v.id,
+          data: dateStr(d),
+          litros: litros,
+          valor: Math.round(litros * preco * 100) / 100,
+          km: v.hodometro - (k === 0 ? Math.round(Math.random() * 200) : 500 + Math.round(Math.random() * 400)),
+          posto: postos[(idx + k) % postos.length]
+        });
+      }
+    });
+    out.sort(function (a, b) { return a.data < b.data ? 1 : -1; });
+    return out;
+  }
+
+  function simTick() {
+    if (state.mode !== 'demo') return;
+    var dt = 2;
+    state.veiculos.forEach(function (v) {
+      var r = v._rota;
+      if (!r || r.length < 2) return;
+      var moved = (v.vel || 30) * dt / 3600;
+      var left = moved, guard = 0;
+      while (left > 0 && guard++ < 30) {
+        var j = v._i + v._dir;
+        if (j < 0 || j >= r.length) { v._dir *= -1; j = v._i + v._dir; }
+        var a = r[v._i], b = r[j];
+        var segLen = haversine(a[0], a[1], b[0], b[1]) || 0.001;
+        var remain = segLen * (1 - v._t);
+        if (left < remain) { v._t += left / segLen; left = 0; }
+        else { left -= remain; v._i = j; v._t = 0; }
+      }
+      var j2 = v._i + v._dir;
+      if (j2 < 0 || j2 >= r.length) { v._dir *= -1; j2 = v._i + v._dir; }
+      var p = r[v._i], q = r[j2];
+      v.lat = p[0] + (q[0] - p[0]) * v._t;
+      v.lng = p[1] + (q[1] - p[1]) * v._t;
+      v.rumo = Math.atan2(q[1] - p[1], q[0] - p[0]) * 180 / Math.PI;
+      v.kmHoje = (v.kmHoje || 0) + moved;
+      v.kmHist[6] = v.kmHoje;
+      v.ts = Date.now();
+    });
+    syncMarkers();
+    if (state.tab === 'veiculos') renderVeiculos();
+    if (state.tab === 'km') renderKm();
+    if (state.sel) updateSheet();
+  }
+
+  /* ---------- mapa ---------- */
+  function initMap() {
+    if (typeof maplibregl === 'undefined') { initFallbackMap(); return; }
+    try {
+      state.map = new maplibregl.Map({
+        container: 'map',
+        style: 'https://tiles.openfreemap.org/styles/liberty',
+        center: [-49.9020, -6.0678],
+        zoom: 13.6,
+        pitch: 55,
+        bearing: -18,
+        antialias: true,
+        attributionControl: { compact: true }
+      });
+    } catch (e) { initFallbackMap(); return; }
+    state.map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'bottom-right');
+    state.map.on('load', function () {
+      try {
+        var st = state.map.getStyle();
+        var srcId = null;
+        Object.keys(st.sources || {}).forEach(function (k) { if (st.sources[k].type === 'vector' && !srcId) srcId = k; });
+        if (srcId) {
+          var layers = st.layers || [];
+          var firstSymbol = null;
+          for (var i = 0; i < layers.length; i++) { if (layers[i].type === 'symbol') { firstSymbol = layers[i].id; break; } }
+          state.map.addLayer({
+            id: 'brik-3d-buildings',
+            source: srcId,
+            'source-layer': 'building',
+            type: 'fill-extrusion',
+            minzoom: 13,
+            paint: {
+              'fill-extrusion-color': '#dfe3e8',
+              'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
+              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+              'fill-extrusion-opacity': 0.9
+            }
+          }, firstSymbol || undefined);
+        }
+      } catch (e) {}
+      try {
+        if (state.map.setSky) state.map.setSky({
+          'sky-color': '#0b0d10', 'horizon-color': '#1a1f26', 'fog-color': '#0b0d10',
+          'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.5
+        });
+      } catch (e) {}
+      syncMarkers();
+    });
+  }
+
+  var fbMap = null;
+
+  function initFallbackMap() {
+    var el = $('map');
+    el.classList.add('fb-map');
+    el.innerHTML = '<div class="fb-grid"></div><div class="fb-label">Parauapebas · PA</div><div id="fb-markers"></div>';
+    fbMap = { el: el, box: $('fb-markers') };
+    window.addEventListener('resize', function () { syncMarkers(); });
+  }
+
+  function fbPos(v) {
+    var r = fbMap.el.getBoundingClientRect();
+    var w = r.width || 390, h = r.height || 300;
+    var scale = h / 0.12;
+    var cx = -6.0678, cy = -49.9020;
+    return [w / 2 + (v.lng - cy) * scale * Math.cos(cx * Math.PI / 180), h / 2 - (v.lat - cx) * scale];
+  }
+
+  function syncFallbackMarkers() {
+    var vis = {};
+    state.veiculos.forEach(function (v) {
+      if (state.filtro !== 'todas' && v.secretaria !== state.filtro) return;
+      if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return;
+      vis[v.id] = true;
+      var el = fbMap.box.querySelector('[data-id="' + v.id + '"]');
+      if (!el) {
+        el = document.createElement('div');
+        el.className = 'fb-car';
+        el.setAttribute('data-id', v.id);
+        el.addEventListener('click', function () { openSheet(v.id); });
+        fbMap.box.appendChild(el);
+      }
+      var p = fbPos(v);
+      el.style.left = p[0] + 'px';
+      el.style.top = p[1] + 'px';
+      el.innerHTML = markerHtml(v);
+    });
+    Array.prototype.forEach.call(fbMap.box.children, function (el) {
+      if (!vis[el.getAttribute('data-id')]) el.remove();
+    });
+  }
+
+  function markerHtml(v) {
+    var c = secColor(v.secretaria);
+    return '<div class="car-dot' + (isMoving(v) ? ' is-moving' : '') + '" style="--c:' + c + '">' + CAR_SVG + '</div>';
+  }
+
+  function car3dSvg(c) {
+    return '<svg viewBox="0 0 40 40" width="40" height="40">' +
+      '<ellipse cx="20" cy="24" rx="10" ry="15" fill="rgba(0,0,0,.55)"/>' +
+      '<rect x="10" y="5" width="20" height="30" rx="8" fill="' + c + '"/>' +
+      '<rect x="11" y="8" width="3" height="24" rx="1.5" fill="rgba(255,255,255,.22)"/>' +
+      '<rect x="14" y="9" width="12" height="5" rx="2" fill="rgba(255,255,255,.30)"/>' +
+      '<rect x="14" y="14" width="12" height="12" rx="3" fill="rgba(0,0,0,.38)"/>' +
+      '<rect x="14" y="27" width="12" height="4" rx="2" fill="rgba(255,255,255,.16)"/>' +
+      '<rect x="12" y="5.5" width="4" height="2" rx="1" fill="rgba(255,255,255,.75)"/>' +
+      '<rect x="24" y="5.5" width="4" height="2" rx="1" fill="rgba(255,255,255,.75)"/>' +
+      '</svg>';
+  }
+
+  function syncMarkers() {
+    if (!state.map) { if (fbMap) syncFallbackMarkers(); return; }
+    var vis = {};
+    state.veiculos.forEach(function (v) {
+      if (state.filtro !== 'todas' && v.secretaria !== state.filtro) return;
+      if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return;
+      vis[v.id] = true;
+      var m = state.markers[v.id];
+      if (!m) {
+        var el = document.createElement('div');
+        el.className = 'car3d';
+        el.innerHTML = '<div class="car3d-in"></div>';
+        el.addEventListener('click', function () { openSheet(v.id); });
+        m = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([v.lng, v.lat]).addTo(state.map);
+        state.markers[v.id] = m;
+      } else {
+        m.setLngLat([v.lng, v.lat]);
+      }
+      var inner = m.getElement().querySelector('.car3d-in');
+      var brg = state.map.getBearing ? state.map.getBearing() : 0;
+      var pit = state.map.getPitch ? state.map.getPitch() : 55;
+      inner.style.transform = 'rotateX(' + pit.toFixed(1) + 'deg) rotateZ(' + Math.round((v.rumo || 0) - brg) + 'deg)';
+      inner.innerHTML = car3dSvg(secColor(v.secretaria));
+    });
+    Object.keys(state.markers).forEach(function (id) {
+      if (!vis[id]) { state.markers[id].remove(); delete state.markers[id]; }
+    });
+  }
+
+  /* ---------- chips ---------- */
+  function renderChips() {
+    var box = $('chips');
+    var counts = {};
+    state.veiculos.forEach(function (v) { counts[v.secretaria] = (counts[v.secretaria] || 0) + 1; });
+    var secs = SEC_ORDER.filter(function (s) { return counts[s]; });
+    Object.keys(counts).forEach(function (s) { if (secs.indexOf(s) < 0) secs.push(s); });
+    var html = '<button class="chip' + (state.filtro === 'todas' ? ' is-on' : '') + '" data-sec="todas">Todas (' + state.veiculos.length + ')</button>';
+    secs.forEach(function (s) {
+      html += '<button class="chip' + (state.filtro === s ? ' is-on' : '') + '" data-sec="' + s + '" style="--c:' + secColor(s) + '"><i></i>' + s + ' (' + counts[s] + ')</button>';
+    });
+    box.innerHTML = html;
+    Array.prototype.forEach.call(box.querySelectorAll('.chip'), function (b) {
+      b.addEventListener('click', function () {
+        state.filtro = b.getAttribute('data-sec');
+        renderChips(); syncMarkers(); renderVeiculos(); renderAbast(); renderKm();
+        if (state.filtro !== 'todas' && state.map) {
+          var pts = state.veiculos.filter(function (v) { return v.secretaria === state.filtro && typeof v.lat === 'number'; }).map(function (v) { return [v.lat, v.lng]; });
+          if (pts.length) state.map.fitBounds(pts, { padding: [40, 40], maxZoom: 15 });
+        }
+      });
+    });
+  }
+
+  /* ---------- veículos ---------- */
+  function renderVeiculos() {
+    var box = $('veiculos-list');
+    var list = state.veiculos.filter(function (v) { return state.filtro === 'todas' || v.secretaria === state.filtro; });
+    if (!list.length) {
+      box.innerHTML = '<div class="empty"><b>Nenhum veículo aqui</b>Escolha outra secretaria ou cadastre um veículo.</div>';
+      return;
+    }
+    var groups = {};
+    list.forEach(function (v) { (groups[v.secretaria] = groups[v.secretaria] || []).push(v); });
+    var html = '';
+    SEC_ORDER.concat(Object.keys(groups)).forEach(function (s) {
+      if (!groups[s] || html.indexOf('data-g="' + s + '"') >= 0) return;
+      html += '<div class="grp" data-g="' + s + '"><div class="grp-h" style="--c:' + secColor(s) + '"><i></i>' + s + '</div>';
+      groups[s].forEach(function (v) {
+        var st = isOffline(v) ? 'off' : (isMoving(v) ? 'on' : '');
+        html += '<div class="vcard" data-id="' + v.id + '">' +
+          '<div class="vcard-ic" style="--c:' + secColor(v.secretaria) + '">' + CAR_SVG + '</div>' +
+          '<div class="vcard-mid"><b>' + v.modelo + '</b><span>' + v.placa + ' · ' + (v.motorista || 'Sem motorista') + '</span></div>' +
+          '<div class="vcard-right"><b><span class="dot ' + st + '"></span>' + (isOffline(v) ? 'Sem sinal' : (isMoving(v) ? Math.round(v.vel) + ' km/h' : 'Parado')) + '</b><span>' + fmtKm(v.kmHoje || 0) + ' hoje</span></div>' +
+          '</div>';
+      });
+      html += '</div>';
+    });
+    box.innerHTML = html;
+    Array.prototype.forEach.call(box.querySelectorAll('.vcard'), function (c) {
+      c.addEventListener('click', function () { openSheet(c.getAttribute('data-id')); });
+    });
+  }
+
+  /* ---------- abastecimentos ---------- */
+  function renderAbast() {
+    var list = state.abast.filter(function (a) {
+      if (state.filtro === 'todas') return true;
+      var v = getVeiculo(a.veiculoId);
+      return v && v.secretaria === state.filtro;
+    });
+    var litros = 0, valor = 0;
+    list.forEach(function (a) { litros += Number(a.litros) || 0; valor += Number(a.valor) || 0; });
+    $('abast-sum').innerHTML =
+      '<div><span>Litros</span><b>' + fmtNum(litros, 1) + ' L</b></div>' +
+      '<div><span>Total</span><b>' + fmtBRL(valor) + '</b></div>' +
+      '<div><span>Registros</span><b>' + list.length + '</b></div>';
+    if (!list.length) {
+      $('abast-list').innerHTML = '<div class="empty"><b>Nenhum abastecimento</b>Toque em "Novo abastecimento" para registrar.</div>';
+      return;
+    }
+    var html = '';
+    list.forEach(function (a) {
+      var v = getVeiculo(a.veiculoId);
+      var d = a.data ? a.data.split('-').reverse().join('/') : '';
+      html += '<div class="abast">' +
+        '<div class="abast-ic"><svg viewBox="0 0 24 24"><path d="M4 20V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v14H4zm10-10h2a2 2 0 0 1 2 2v4a1.5 1.5 0 0 0 3 0V9l-2.5-2.5"/></svg></div>' +
+        '<div class="abast-mid"><b>' + (v ? v.modelo : 'Veículo') + ' · ' + (v ? v.placa : '') + '</b><span>' + d + ' · ' + fmtNum(a.km) + ' km</span><span>' + (a.posto || 'Posto') + '</span></div>' +
+        '<div class="abast-right"><b>' + fmtNum(a.litros, 1) + ' L</b><span>' + fmtBRL(a.valor) + '</span></div>' +
+        '</div>';
+    });
+    $('abast-list').innerHTML = html;
+  }
+
+  /* ---------- km ---------- */
+  function renderKm() {
+    var list = state.veiculos.filter(function (v) { return state.filtro === 'todas' || v.secretaria === state.filtro; });
+    if (!list.length) { $('km-list').innerHTML = '<div class="empty"><b>Nenhum veículo</b></div>'; return; }
+    var html = '';
+    list.forEach(function (v) {
+      var hist = v.kmHist || [0, 0, 0, 0, 0, 0, v.kmHoje || 0];
+      var max = Math.max.apply(null, hist.concat([1]));
+      var bars = hist.map(function (n, i) {
+        return '<i class="' + (i === 6 ? 'is-hoje' : '') + '" style="height:' + Math.max(4, Math.round(n / max * 100)) + '%"></i>';
+      }).join('');
+      html += '<div class="km-card">' +
+        '<div class="km-top"><b>' + v.modelo + '</b><span>' + v.placa + '</span></div>' +
+        '<div class="km-nums">' +
+          '<div><span>Hoje</span><b>' + fmtKm(v.kmHoje || 0) + '</b></div>' +
+          '<div><span>Ontem</span><b>' + fmtKm(v.kmOntem || 0) + '</b></div>' +
+          '<div><span>Mês</span><b>' + fmtKm(v.kmMes || 0) + '</b></div>' +
+        '</div>' +
+        '<div class="km-bars">' + bars + '</div>' +
+        '<div class="km-days"><span>6d</span><span>5d</span><span>4d</span><span>3d</span><span>2d</span><span>ontem</span><span>hoje</span></div>' +
+        '</div>';
+    });
+    $('km-list').innerHTML = html;
+  }
+
+  /* ---------- sheet ---------- */
+  function openSheet(id) {
+    state.sel = id;
+    var v = getVeiculo(id);
+    if (!v) return;
+    $('sh-modelo').textContent = v.modelo;
+    $('sh-sub').textContent = v.placa + ' · ' + v.secretaria + ' · ' + (v.motorista || 'Sem motorista');
+    updateSheet();
+    $('sheet').classList.add('is-open');
+    $('sheet').setAttribute('aria-hidden', 'false');
+    if (state.map && typeof v.lat === 'number') state.map.easeTo({ center: [v.lng, v.lat], duration: 600 });
+  }
+
+  function closeSheet() {
+    state.sel = null;
+    $('sheet').classList.remove('is-open');
+    $('sheet').setAttribute('aria-hidden', 'true');
+  }
+
+  function updateSheet() {
+    var v = getVeiculo(state.sel);
+    if (!v) return;
+    var st = $('sh-status');
+    if (isOffline(v)) { st.textContent = 'Sem sinal'; st.className = 'pill offline'; }
+    else if (isMoving(v)) { st.textContent = 'Em movimento · ' + Math.round(v.vel) + ' km/h'; st.className = 'pill moving'; }
+    else { st.textContent = 'Parado'; st.className = 'pill stopped'; }
+    var ago = Math.max(0, Math.round((Date.now() - (v.ts || Date.now())) / 1000));
+    $('sh-upd').textContent = ago < 60 ? 'atualizado há ' + ago + ' s' : 'atualizado há ' + Math.round(ago / 60) + ' min';
+    $('sh-km').textContent = fmtNum(v.hodometro);
+    $('sh-hoje').textContent = fmtKm(v.kmHoje || 0);
+    $('sh-ontem').textContent = fmtKm(v.kmOntem || 0);
+    var nivel = Math.max(0, Math.min(100, Number(v.nivel) || 0));
+    $('sh-nivel').textContent = nivel + '%';
+    var bar = $('sh-bar');
+    bar.style.width = nivel + '%';
+    bar.className = nivel < 25 ? 'low' : (nivel < 50 ? 'mid' : '');
+    var ult = null;
+    state.abast.forEach(function (a) { if (a.veiculoId === v.id && (!ult || a.data > ult.data)) ult = a; });
+    $('sh-abast').textContent = ult
+      ? 'Último abastecimento: ' + fmtNum(ult.litros, 1) + ' L · ' + fmtBRL(ult.valor) + ' · ' + (ult.data ? ult.data.split('-').reverse().join('/') : '')
+      : 'Nenhum abastecimento registrado';
+    var cons = consumo(v);
+    $('sh-cons').textContent = cons ? 'Consumo médio: ' + fmtNum(cons, 1) + ' km/l' : 'Consumo médio: sem dados';
+  }
+
+  function consumo(v) {
+    var recs = state.abast.filter(function (a) { return a.veiculoId === v.id; }).sort(function (a, b) { return a.km - b.km; });
+    if (recs.length < 2) return 0;
+    var a = recs[recs.length - 2], b = recs[recs.length - 1];
+    var dk = b.km - a.km;
+    if (dk <= 0 || !b.litros) return 0;
+    return dk / b.litros;
+  }
+
+  /* ---------- tabs ---------- */
+  function setTab(t) {
+    state.tab = t;
+    Array.prototype.forEach.call(document.querySelectorAll('.view'), function (s) { s.classList.remove('is-on'); });
+    $('view-' + t).classList.add('is-on');
+    Array.prototype.forEach.call(document.querySelectorAll('#tabbar button'), function (b) {
+      b.classList.toggle('is-on', b.getAttribute('data-tab') === t);
+    });
+    if (t === 'mapa' && state.map) setTimeout(function () { state.map.invalidateSize(); }, 60);
+    if (t === 'veiculos') renderVeiculos();
+    if (t === 'abast') renderAbast();
+    if (t === 'km') renderKm();
+  }
+
+  /* ---------- firebase ---------- */
+  var db = null, auth = null, fbReady = false;
+
+  function initFirebase() {
+    if (typeof firebase === 'undefined') return false;
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(CFG);
+      db = firebase.firestore();
+      auth = firebase.auth();
+      fbReady = true;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  function stopLive() {
+    state.unsubs.forEach(function (u) { try { u(); } catch (e) {} });
+    state.unsubs = [];
+  }
+
+  function startLive() {
+    stopLive();
+    state.mode = 'live';
+    state.veiculos = [];
+    state.abast = [];
+    state.kmDiario = {};
+    $('live-pill').classList.remove('is-demo');
+    $('live-txt').textContent = 'Ao vivo';
+    $('btn-conta').textContent = 'Sair';
+
+    state.unsubs.push(db.collection('frota_veiculos').onSnapshot(function (snap) {
+      state.veiculos = snap.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+      afterLive();
+    }, function (err) { console.warn(err); toast('Sem permissão para ler os veículos.'); }));
+
+    state.unsubs.push(db.collection('frota_posicoes').onSnapshot(function (snap) {
+      snap.docs.forEach(function (d) {
+        var p = d.data(), v = getVeiculo(d.id);
+        if (v) { v.lat = p.lat; v.lng = p.lng; v.vel = p.vel || 0; v.rumo = p.rumo || 0; v.ts = p.ts || 0; }
+      });
+      syncMarkers();
+      if (state.sel) updateSheet();
+    }, function (err) { console.warn(err); }));
+
+    state.unsubs.push(db.collection('frota_abastecimentos').onSnapshot(function (snap) {
+      state.abast = snap.docs.map(function (d) { var o = d.data(); o.id = d.id; return o; });
+      state.abast.sort(function (a, b) { return (a.data || '') < (b.data || '') ? 1 : -1; });
+      renderAbast();
+      if (state.sel) updateSheet();
+    }, function (err) { console.warn(err); }));
+
+    state.unsubs.push(db.collection('frota_km_diario').onSnapshot(function (snap) {
+      state.kmDiario = {};
+      snap.docs.forEach(function (d) { state.kmDiario[d.id] = d.data().km || 0; });
+      afterLive();
+    }, function (err) { console.warn(err); }));
+  }
+
+  function afterLive() {
+    var hoje = dateStr(), ontem = yesterdayStr();
+    state.veiculos.forEach(function (v) {
+      v.kmHoje = state.kmDiario[v.id + '_' + hoje] || 0;
+      v.kmOntem = state.kmDiario[v.id + '_' + ontem] || 0;
+      v.kmMes = v.kmMes || 0;
+      v.kmHist = v.kmHist || [0, 0, 0, 0, 0, 0, v.kmHoje];
+      v.kmHist[6] = v.kmHoje;
+    });
+    renderChips(); syncMarkers(); renderVeiculos(); renderAbast(); renderKm();
+    if (state.sel) updateSheet();
+    if (!state.veiculos.length) showEmptyLive();
+  }
+
+  function showEmptyLive() {
+    $('veiculos-list').innerHTML = '<div class="empty"><b>Nenhum veículo no banco ainda</b>Cadastre os veículos ou carregue os dados de exemplo para testar.' +
+      '<button class="btn-neon" id="btn-seed">Carregar dados de exemplo</button></div>';
+    var b = $('btn-seed');
+    if (b) b.addEventListener('click', seedDemo);
+  }
+
+  function seedDemo() {
+    if (!db) return;
+    var batch = db.batch();
+    DEMO_VEICULOS.forEach(function (v) {
+      batch.set(db.collection('frota_veiculos').doc(v.id), {
+        placa: v.placa, modelo: v.modelo, marca: v.marca, ano: v.ano, secretaria: v.secretaria,
+        motorista: v.motorista, cor: v.cor, hodometro: v.hodometro, tanque: v.tanque, nivel: v.nivel, ativo: true
+      });
+    });
+    batch.commit().then(function () { toast('Veículos de exemplo salvos no banco.'); })
+      .catch(function (e) { console.warn(e); toast('Não consegui salvar. Confira a permissão do banco.'); });
+  }
+
+  function login(email, senha) {
+    if (!fbReady) { toast('Banco indisponível agora.'); return; }
+    auth.signInWithEmailAndPassword(email, senha).then(function () {
+      $('modal-login').classList.remove('is-open');
+      toast('Conectado ao banco.');
+    }).catch(function (e) {
+      console.warn(e);
+      toast('E-mail ou senha não confere.');
+    });
+  }
+
+  function logout() {
+    if (!auth) return;
+    auth.signOut().then(function () { location.reload(); });
+  }
+
+  /* ---------- eventos ---------- */
+  function bind() {
+    Array.prototype.forEach.call(document.querySelectorAll('#tabbar button'), function (b) {
+      b.addEventListener('click', function () { setTab(b.getAttribute('data-tab')); });
+    });
+    $('sh-close').addEventListener('click', closeSheet);
+    $('sh-abrir-abast').addEventListener('click', function () { closeSheet(); setTab('abast'); });
+    $('sh-abrir-km').addEventListener('click', function () { closeSheet(); setTab('km'); });
+
+    $('btn-conta').addEventListener('click', function () {
+      if (state.mode === 'live') logout();
+      else $('modal-login').classList.add('is-open');
+    });
+    $('lg-demo').addEventListener('click', function () { $('modal-login').classList.remove('is-open'); });
+    $('form-login').addEventListener('submit', function (e) {
+      e.preventDefault();
+      login($('lg-email').value.trim(), $('lg-senha').value);
+    });
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-close]'), function (b) {
+      b.addEventListener('click', function () { $(b.getAttribute('data-close')).classList.remove('is-open'); });
+    });
+
+    $('btn-novo-abast').addEventListener('click', function () {
+      var sel = $('ab-veic');
+      sel.innerHTML = state.veiculos.map(function (v) { return '<option value="' + v.id + '">' + v.modelo + ' · ' + v.placa + '</option>'; }).join('');
+      $('ab-data').value = dateStr();
+      $('ab-litros').value = ''; $('ab-valor').value = ''; $('ab-km').value = ''; $('ab-posto').value = '';
+      $('modal-abast').classList.add('is-open');
+    });
+
+    $('form-abast').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var rec = {
+        veiculoId: $('ab-veic').value,
+        data: $('ab-data').value,
+        litros: Number($('ab-litros').value),
+        valor: Number($('ab-valor').value),
+        km: Number($('ab-km').value),
+        posto: $('ab-posto').value.trim()
+      };
+      if (!rec.veiculoId || !rec.litros || !rec.valor) { toast('Preencha litros e valor.'); return; }
+      if (state.mode === 'live' && db) {
+        db.collection('frota_abastecimentos').add(rec).then(function () {
+          $('modal-abast').classList.remove('is-open');
+          toast('Abastecimento salvo.');
+        }).catch(function (err) { console.warn(err); toast('Não consegui salvar no banco.'); });
+      } else {
+        rec.id = 'a' + Date.now();
+        state.abast.unshift(rec);
+        state.abast.sort(function (a, b) { return (a.data || '') < (b.data || '') ? 1 : -1; });
+        $('modal-abast').classList.remove('is-open');
+        renderAbast();
+        toast('Abastecimento salvo na demonstração.');
+      }
+    });
+  }
+
+  /* ---------- boot ---------- */
+  function boot() {
+    initDemo();
+    initMap();
+    bind();
+    renderChips();
+    syncMarkers();
+    renderVeiculos();
+    renderAbast();
+    renderKm();
+
+    setInterval(simTick, 2000);
+    setInterval(function () { if (state.sel) updateSheet(); }, 1000);
+
+    if (initFirebase()) {
+      auth.onAuthStateChanged(function (u) {
+        state.user = u;
+        if (u) startLive();
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+</body>
+</html>
