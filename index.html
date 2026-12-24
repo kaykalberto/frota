@@ -21,7 +21,7 @@ button{font-family:inherit}
 h1,h2,h3,p{margin:0}
 
 /* topo */
-.top{position:fixed;top:0;left:0;right:0;z-index:60;background:rgba(255,255,255,.94);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
+.top{position:fixed;top:0;left:0;right:0;z-index:60;background:#fff;border-bottom:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;justify-content:space-between;gap:10px}
 .brand{display:flex;align-items:baseline;gap:8px;min-width:0}
 .brand b{font-size:19px;letter-spacing:-.02em;white-space:nowrap;color:var(--accent)}
 .brand span{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -170,7 +170,7 @@ h1,h2,h3,p{margin:0}
 .sh-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
 
 /* tabbar */
-.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:70;display:grid;grid-template-columns:repeat(5,1fr);background:rgba(255,255,255,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.tabbar{position:fixed;left:0;right:0;bottom:0;z-index:70;display:grid;grid-template-columns:repeat(5,1fr);background:#fff;border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
 .tabbar button{appearance:none;border:0;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;padding:6px 2px;border-radius:12px;font-size:10px;font-weight:600;cursor:pointer;min-height:54px}
 .tabbar button svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tabbar button.is-on{color:var(--accent)}
@@ -435,6 +435,7 @@ h1,h2,h3,p{margin:0}
 <div class="toast" id="toast"></div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/three@0.150.1/build/three.min.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
@@ -736,12 +737,189 @@ h1,h2,h3,p{margin:0}
       v.ts = Date.now();
     });
     syncMarkers();
-    if (state.tab === 'veiculos') renderVeiculos();
-    if (state.tab === 'km') renderKm();
+    _tickN++;
+    if (_tickN % 5 === 0) {
+      if (state.tab === 'veiculos') renderVeiculos();
+      if (state.tab === 'km') renderKm();
+    }
     if (state.sel) updateSheet();
   }
+  var _tickN = 0;
 
   /* ---------- mapa ---------- */
+  /* ---------- carros 3D ---------- */
+  var cars3d = null;
+  var CAR3D_SPECS = {
+    argo:    { L: 4.00, W: 1.72, wr: 0.32, prof: [[0,0.30],[0.02,0.95],[0.45,1.45],[2.05,1.46],[2.70,0.98],[3.85,0.86],[4.00,0.76],[4.00,0.30]], glass: [[0.55,1.00],[0.80,1.40],[1.95,1.40],[2.55,1.00]], ws: [2.05,1.46,2.70,0.98], rw: [0.55,1.00,0.45,1.45] },
+    uno:     { L: 3.80, W: 1.68, wr: 0.31, prof: [[0,0.30],[0.02,1.00],[0.30,1.50],[2.00,1.52],[2.60,1.02],[3.65,0.90],[3.80,0.80],[3.80,0.30]], glass: [[0.40,1.05],[0.60,1.45],[1.90,1.45],[2.45,1.05]], ws: [2.00,1.52,2.60,1.02], rw: [0.40,1.05,0.30,1.50] },
+    cronos:  { L: 4.40, W: 1.74, wr: 0.33, prof: [[0,0.30],[0.02,0.92],[0.80,0.98],[1.20,1.42],[2.35,1.45],[3.05,0.98],[4.25,0.86],[4.40,0.76],[4.40,0.30]], glass: [[1.05,1.00],[1.30,1.38],[2.25,1.38],[2.90,1.00]], ws: [2.35,1.45,3.05,0.98], rw: [1.05,1.00,1.20,1.42] },
+    strada:  { L: 4.50, W: 1.76, wr: 0.34, prof: [[0,0.35],[0,1.00],[1.50,1.00],[1.55,1.45],[2.55,1.48],[3.15,1.00],[4.35,0.88],[4.50,0.78],[4.50,0.35]], glass: [[1.70,1.02],[1.85,1.42],[2.45,1.42],[3.00,1.02]], ws: [2.55,1.48,3.15,1.00], rw: [1.70,1.02,1.55,1.45] },
+    saveiro: { L: 4.50, W: 1.76, wr: 0.34, prof: [[0,0.35],[0,0.98],[1.45,0.98],[1.50,1.44],[2.50,1.46],[3.10,0.98],[4.35,0.86],[4.50,0.76],[4.50,0.35]], glass: [[1.65,1.00],[1.80,1.40],[2.40,1.40],[2.95,1.00]], ws: [2.50,1.46,3.10,0.98], rw: [1.65,1.00,1.50,1.44] },
+    hilux:   { L: 5.30, W: 1.86, wr: 0.38, prof: [[0,0.40],[0,1.05],[1.75,1.05],[1.80,1.80],[3.05,1.82],[3.70,1.10],[5.15,1.00],[5.30,0.90],[5.30,0.40]], glass: [[1.95,1.12],[2.10,1.76],[2.95,1.76],[3.55,1.12]], ws: [3.05,1.82,3.70,1.10], rw: [1.95,1.12,1.80,1.80] },
+    ranger:  { L: 5.30, W: 1.86, wr: 0.38, prof: [[0,0.40],[0,1.05],[1.70,1.05],[1.75,1.80],[3.00,1.82],[3.65,1.10],[5.15,1.00],[5.30,0.90],[5.30,0.40]], glass: [[1.90,1.12],[2.05,1.76],[2.90,1.76],[3.50,1.12]], ws: [3.00,1.82,3.65,1.10], rw: [1.90,1.12,1.75,1.80] },
+    amarok:  { L: 5.25, W: 1.86, wr: 0.38, prof: [[0,0.40],[0,1.05],[1.70,1.05],[1.75,1.80],[3.00,1.82],[3.65,1.10],[5.10,1.00],[5.25,0.90],[5.25,0.40]], glass: [[1.90,1.12],[2.05,1.76],[2.90,1.76],[3.50,1.12]], ws: [3.00,1.82,3.65,1.10], rw: [1.90,1.12,1.75,1.80] },
+    doblo:   { L: 4.40, W: 1.78, wr: 0.33, prof: [[0,0.35],[0,1.80],[0.15,1.86],[2.90,1.86],[3.60,1.15],[4.25,1.00],[4.40,0.85],[4.40,0.35]], glass: [[0.30,1.15],[0.35,1.75],[2.80,1.75],[3.40,1.15]], ws: [2.90,1.86,3.60,1.15], rw: [0.30,1.15,0.15,1.86] },
+    master:  { L: 5.50, W: 2.00, wr: 0.38, prof: [[0,0.40],[0,2.25],[0.20,2.30],[3.90,2.30],[4.60,1.30],[5.35,1.15],[5.50,1.00],[5.50,0.40]], glass: [[0.30,1.30],[0.35,2.20],[3.80,2.20],[4.40,1.30]], ws: [3.90,2.30,4.60,1.30], rw: [0.30,1.30,0.20,2.30] }
+  };
+
+  function car3dSpec(modelo) {
+    var m = (modelo || '').toLowerCase();
+    var keys = Object.keys(CAR3D_SPECS);
+    for (var i = 0; i < keys.length; i++) if (m.indexOf(keys[i]) >= 0) return CAR3D_SPECS[keys[i]];
+    return CAR3D_SPECS.argo;
+  }
+
+  function addCarQuad(parent, a, b, w, mat) {
+    var dx = b[0] - a[0], dy = b[1] - a[1];
+    var len = Math.sqrt(dx * dx + dy * dy) || 1;
+    var nx = -dy / len, ny = dx / len;
+    var ax = a[0] + nx * 0.03, ay = a[1] + ny * 0.03;
+    var bx = b[0] + nx * 0.03, by = b[1] + ny * 0.03;
+    var geo = new THREE.BufferGeometry();
+    var v = new Float32Array([
+      ax, ay, -w,  ax, ay, w,  bx, by, w,
+      ax, ay, -w,  bx, by, w,  bx, by, -w
+    ]);
+    geo.setAttribute('position', new THREE.BufferAttribute(v, 3));
+    geo.computeVertexNormals();
+    parent.add(new THREE.Mesh(geo, mat));
+  }
+
+  function makeCar3D(v) {
+    var sp = car3dSpec(v.modelo);
+    var col = new THREE.Color(secColor(v.secretaria));
+    var g = new THREE.Group();
+    var inner = new THREE.Group();
+    inner.position.x = -sp.L / 2;
+    g.add(inner);
+
+    var bodyMat = new THREE.MeshLambertMaterial({ color: col });
+    var glassMat = new THREE.MeshLambertMaterial({ color: 0x1f2a36 });
+    var tireMat = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
+    var lightMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+    var tailMat = new THREE.MeshBasicMaterial({ color: 0xd93a2b });
+
+    var shape = new THREE.Shape();
+    sp.prof.forEach(function (p, i) { if (i === 0) shape.moveTo(p[0], p[1]); else shape.lineTo(p[0], p[1]); });
+    shape.closePath();
+    var bodyGeo = new THREE.ExtrudeGeometry(shape, { depth: sp.W, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 1, steps: 1 });
+    bodyGeo.translate(0, 0, -sp.W / 2);
+    inner.add(new THREE.Mesh(bodyGeo, bodyMat));
+
+    var gs = new THREE.Shape();
+    sp.glass.forEach(function (p, i) { if (i === 0) gs.moveTo(p[0], p[1]); else gs.lineTo(p[0], p[1]); });
+    gs.closePath();
+    var glassGeo = new THREE.ExtrudeGeometry(gs, { depth: sp.W + 0.16, bevelEnabled: false, steps: 1 });
+    glassGeo.translate(0, 0, -(sp.W + 0.16) / 2);
+    inner.add(new THREE.Mesh(glassGeo, glassMat));
+
+    addCarQuad(inner, [sp.ws[0], sp.ws[1]], [sp.ws[2], sp.ws[3]], sp.W / 2 + 0.06, glassMat);
+    addCarQuad(inner, [sp.rw[0], sp.rw[1]], [sp.rw[2], sp.rw[3]], sp.W / 2 + 0.06, glassMat);
+
+    var wr = sp.wr;
+    var wgeo = new THREE.CylinderGeometry(wr, wr, 0.24, 10);
+    wgeo.rotateX(Math.PI / 2);
+    var axF = sp.L * 0.78, axR = sp.L * 0.22;
+    [[axF, 1], [axF, -1], [axR, 1], [axR, -1]].forEach(function (w) {
+      var wh = new THREE.Mesh(wgeo, tireMat);
+      wh.position.set(w[0], wr, w[1] * (sp.W / 2 - 0.05));
+      inner.add(wh);
+    });
+
+    var lg = new THREE.BoxGeometry(0.06, 0.14, 0.34);
+    [0.5, -0.5].forEach(function (s) {
+      var l = new THREE.Mesh(lg, lightMat);
+      l.position.set(sp.L - 0.02, 0.72, s * sp.W * 0.5);
+      inner.add(l);
+    });
+    var tg = new THREE.BoxGeometry(0.05, 0.16, 0.3);
+    [0.55, -0.55].forEach(function (s) {
+      var l = new THREE.Mesh(tg, tailMat);
+      l.position.set(0.0, 0.85, s * sp.W * 0.5);
+      inner.add(l);
+    });
+
+    g.rotation.x = Math.PI / 2;
+    var holder = new THREE.Group();
+    holder.add(g);
+    return { holder: holder, len: sp.L };
+  }
+
+  function initCars3D() {
+    if (typeof THREE === 'undefined' || !state.map) return;
+    var layer = {
+      id: 'cars-3d',
+      type: 'custom',
+      renderingMode: '3d',
+      onAdd: function (map, gl) {
+        this.camera = new THREE.Camera();
+        this.scene = new THREE.Scene();
+        this.renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: false });
+        this.renderer.autoClear = false;
+        this.scene.add(new THREE.AmbientLight(0xffffff, 0.95));
+        var d = new THREE.DirectionalLight(0xffffff, 0.55);
+        d.position.set(0.4, 0.8, 1);
+        this.scene.add(d);
+        this.cars = {};
+        cars3d = this;
+      },
+      render: function (gl, matrix) {
+        var m = new THREE.Matrix4().fromArray(matrix);
+        this.camera.projectionMatrix = m;
+        this.renderer.resetState();
+        this.renderer.render(this.scene, this.camera);
+      }
+    };
+    state.map.addLayer(layer);
+  }
+
+  function syncCars3D(noRepaint) {
+    if (!cars3d || !state.map) return;
+    var vis = {};
+    var zoom = state.map.getZoom();
+    var ctr = state.map.getCenter();
+    var mpp = 156543.03392 * Math.cos(ctr.lat * Math.PI / 180) / Math.pow(2, zoom);
+    var targetPx = 46;
+    state.veiculos.forEach(function (v) {
+      if (state.filtro !== 'todas' && v.secretaria !== state.filtro) return;
+      if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return;
+      vis[v.id] = true;
+      var c = cars3d.cars[v.id];
+      var sig = (v.modelo || '') + '|' + v.secretaria;
+      if (!c || c.sig !== sig) {
+        if (c) cars3d.scene.remove(c.holder);
+        c = makeCar3D(v);
+        c.sig = sig;
+        cars3d.scene.add(c.holder);
+        cars3d.cars[v.id] = c;
+      }
+      var mc = maplibregl.MercatorCoordinate.fromLngLat([v.lng, v.lat], 0);
+      var unit = mc.meterInMercatorCoordinateUnits();
+      var s = unit * (targetPx * mpp / c.len);
+      c.holder.position.set(mc.x, mc.y, mc.z);
+      c.holder.scale.set(s, s, s);
+      c.holder.rotation.z = ((v.rumo || 0) - 90) * Math.PI / 180;
+    });
+    Object.keys(cars3d.cars).forEach(function (id) {
+      if (!vis[id]) { cars3d.scene.remove(cars3d.cars[id].holder); delete cars3d.cars[id]; }
+    });
+    if (!noRepaint) state.map.triggerRepaint();
+  }
+
+  function onMapClick(e) {
+    if (!cars3d || !state.map) return;
+    var best = null, bd = 26;
+    state.veiculos.forEach(function (v) {
+      if (state.filtro !== 'todas' && v.secretaria !== state.filtro) return;
+      if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return;
+      var p = state.map.project([v.lng, v.lat]);
+      var dx = p.x - e.point.x, dy = p.y - e.point.y;
+      var d = Math.sqrt(dx * dx + dy * dy);
+      if (d < bd) { bd = d; best = v; }
+    });
+    if (best) openSheet(best.id);
+  }
+
   function initMap() {
     if (typeof maplibregl === 'undefined') { initFallbackMap(); return; }
     try {
@@ -750,46 +928,23 @@ h1,h2,h3,p{margin:0}
         style: 'https://tiles.openfreemap.org/styles/liberty',
         center: [-49.9020, -6.0678],
         zoom: 13.6,
-        pitch: 55,
+        pitch: 45,
         bearing: -18,
-        antialias: true,
+        antialias: false,
         attributionControl: { compact: true }
       });
     } catch (e) { initFallbackMap(); return; }
     state.map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'bottom-right');
     state.map.on('load', function () {
-      try {
-        var st = state.map.getStyle();
-        var srcId = null;
-        Object.keys(st.sources || {}).forEach(function (k) { if (st.sources[k].type === 'vector' && !srcId) srcId = k; });
-        if (srcId) {
-          var layers = st.layers || [];
-          var firstSymbol = null;
-          for (var i = 0; i < layers.length; i++) { if (layers[i].type === 'symbol') { firstSymbol = layers[i].id; break; } }
-          state.map.addLayer({
-            id: 'brik-3d-buildings',
-            source: srcId,
-            'source-layer': 'building',
-            type: 'fill-extrusion',
-            minzoom: 13,
-            paint: {
-              'fill-extrusion-color': '#E9DFD3',
-              'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 8],
-              'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-              'fill-extrusion-opacity': 0.9
-            }
-          }, firstSymbol || undefined);
-        }
-      } catch (e) {}
-      try {
-        if (state.map.setSky) state.map.setSky({
-          'sky-color': '#FFFFFF', 'horizon-color': '#FFE7D2', 'fog-color': '#FFFFFF',
-          'sky-horizon-blend': 0.6, 'horizon-fog-blend': 0.6, 'fog-ground-blend': 0.5
-        });
-      } catch (e) {}
+      try { initCars3D(); } catch (e) { cars3d = null; }
+      if (cars3d) {
+        Object.keys(state.markers).forEach(function (id) { state.markers[id].remove(); delete state.markers[id]; });
+      }
       syncMarkers();
     });
+    state.map.on('zoom', function () { if (cars3d) syncCars3D(true); });
     state.map.on('move', rotateMarkers);
+    state.map.on('click', onMapClick);
   }
 
   var fbMap = null;
@@ -837,6 +992,7 @@ h1,h2,h3,p{margin:0}
   }
 
   function syncMarkers() {
+    if (cars3d) { syncCars3D(); return; }
     if (!state.map) { if (fbMap) syncFallbackMarkers(); return; }
     var vis = {};
     state.veiculos.forEach(function (v) {
@@ -856,18 +1012,13 @@ h1,h2,h3,p{margin:0}
       }
       var inner = m.getElement().querySelector('.car3d-in');
       var brg = state.map.getBearing ? state.map.getBearing() : 0;
-      var pit = state.map.getPitch ? state.map.getPitch() : 55;
-      var src = carImg(v);
-      if (src) {
-        m.getElement().classList.add('has-img');
-        m.getElement().style.setProperty('--c', secColor(v.secretaria));
-        inner.style.transform = '';
-        inner.innerHTML = carThumb(v);
-      } else {
-        m.getElement().classList.remove('has-img');
-        inner.style.transform = 'rotateX(' + pit.toFixed(1) + 'deg) rotateZ(' + Math.round((v.rumo || 0) - brg) + 'deg)';
+      var pit = state.map.getPitch ? state.map.getPitch() : 45;
+      var sig = (v.modelo || '') + '|' + v.secretaria;
+      if (m._sig !== sig) {
+        m._sig = sig;
         inner.innerHTML = carSvg(bodyType(v), secColor(v.secretaria));
       }
+      inner.style.transform = 'rotateX(' + pit.toFixed(1) + 'deg) rotateZ(' + Math.round((v.rumo || 0) - brg) + 'deg)';
     });
     Object.keys(state.markers).forEach(function (id) {
       if (!vis[id]) { state.markers[id].remove(); delete state.markers[id]; }
@@ -875,13 +1026,12 @@ h1,h2,h3,p{margin:0}
   }
 
   function rotateMarkers() {
-    if (!state.map) return;
+    if (!state.map || cars3d) return;
     var brg = state.map.getBearing ? state.map.getBearing() : 0;
-    var pit = state.map.getPitch ? state.map.getPitch() : 55;
+    var pit = state.map.getPitch ? state.map.getPitch() : 45;
     state.veiculos.forEach(function (v) {
       var m = state.markers[v.id];
       if (!m) return;
-      if (m.getElement().classList.contains('has-img')) return;
       var inner = m.getElement().querySelector('.car3d-in');
       if (inner) inner.style.transform = 'rotateX(' + pit.toFixed(1) + 'deg) rotateZ(' + Math.round((v.rumo || 0) - brg) + 'deg)';
     });
@@ -1442,7 +1592,7 @@ h1,h2,h3,p{margin:0}
     renderCad();
 
     setInterval(simTick, 2000);
-    setInterval(function () { if (state.sel) updateSheet(); }, 1000);
+    setInterval(function () { if (state.sel) updateSheet(); }, 2000);
 
     if (initFirebase()) {
       auth.onAuthStateChanged(function (u) {
