@@ -1602,7 +1602,7 @@ h1,h2,h3,p{margin:0}
     if (initFirebase()) {
       auth.onAuthStateChanged(function (u) {
         state.user = u;
-        if (u) startLive();
+        if (u && !/[?&]demo=1/.test(location.search)) startLive();
       });
     }
   }
