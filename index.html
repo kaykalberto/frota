@@ -862,7 +862,7 @@ h1,h2,h3,p{margin:0}
         this.scene.add(d);
         this.cars = {};
         cars3d = this;
-        try { syncCars3D(true); document.title = 'OK cars ' + Object.keys(this.cars).length; } catch (e) { document.title = 'ERR ' + e.message + ' | ' + String(e.stack || '').split('\n').slice(0,3).join(' >> '); }
+        try { syncCars3D(true); window.__err = 'ok'; } catch (e) { window.__err = 'ERR ' + e.message + ' | ' + String(e.stack || '').split('\n').slice(0,3).join(' >> '); }
       },
       render: function (gl, matrix) {
         var m = new THREE.Matrix4().fromArray(matrix);
@@ -870,7 +870,7 @@ h1,h2,h3,p{margin:0}
         this.renderer.resetState();
         this.renderer.render(this.scene, this.camera);
         window.__f = (window.__f || 0) + 1;
-        if (window.__f < 4 || window.__f % 30 === 0) document.title = 'R' + window.__f + ' cars ' + Object.keys(this.cars).length + ' z' + state.map.getZoom().toFixed(1) + ' p' + state.map.getPitch().toFixed(0);
+        if (window.__f < 4 || window.__f % 30 === 0) document.title = 'R' + window.__f + ' cars ' + Object.keys(this.cars).length + ' v' + state.veiculos.length + ' ' + (window.__err || '');
       }
     };
     state.map.addLayer(layer);
