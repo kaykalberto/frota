@@ -869,6 +869,8 @@ h1,h2,h3,p{margin:0}
         this.camera.projectionMatrix = m;
         this.renderer.resetState();
         this.renderer.render(this.scene, this.camera);
+        window.__f = (window.__f || 0) + 1;
+        if (window.__f < 4 || window.__f % 30 === 0) document.title = 'R' + window.__f + ' cars ' + Object.keys(this.cars).length + ' z' + state.map.getZoom().toFixed(1) + ' p' + state.map.getPitch().toFixed(0);
       }
     };
     state.map.addLayer(layer);
