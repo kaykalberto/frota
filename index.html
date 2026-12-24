@@ -941,6 +941,7 @@ h1,h2,h3,p{margin:0}
     state.map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'bottom-right');
     state.map.on('load', function () {
       try { initCars3D(); } catch (e) { cars3d = null; document.title = 'INITERR ' + e.message; }
+      try { var st = state.map.getStyle(); document.title = 'L ' + (st && st.layers ? st.layers.length : -1) + ' has ' + (state.map.getLayer('cars-3d') ? 'Y' : 'N') + ' | ' + (st && st.layers ? st.layers.slice(-3).map(function (l) { return l.id + ':' + l.type; }).join(',') : ''); } catch (e2) { document.title = 'STERR ' + e2.message; }
       if (cars3d) {
         Object.keys(state.markers).forEach(function (id) { state.markers[id].remove(); delete state.markers[id]; });
       }
