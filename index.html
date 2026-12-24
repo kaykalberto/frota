@@ -764,10 +764,13 @@ h1,h2,h3,p{margin:0}
 
   function posOf(v) {
     if (typeof v.lat === 'number' && typeof v.lng === 'number') return { lat: v.lat, lng: v.lng, real: true };
-    var h = 0, s = String(v.id || '');
-    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100000;
-    var ang = ((h % 360) + (h % 7) * 11) * Math.PI / 180;
-    var rad = 0.010 + ((h % 100) / 100) * 0.030;
+    var h = 2166136261, s = String(v.id || '');
+    for (var i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = (h * 16777619) >>> 0; }
+    h ^= h >>> 16; h = (h * 0x85ebca6b) >>> 0;
+    h ^= h >>> 13; h = (h * 0xc2b2ae35) >>> 0;
+    h ^= h >>> 16;
+    var ang = (h % 360) * Math.PI / 180;
+    var rad = 0.010 + (((h >>> 9) % 100) / 100) * 0.030;
     return { lat: -6.0678 + Math.sin(ang) * rad, lng: -49.9020 + Math.cos(ang) * rad * 1.05, real: false };
   }
 
