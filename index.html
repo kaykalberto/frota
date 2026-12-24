@@ -869,6 +869,7 @@ h1,h2,h3,p{margin:0}
     var list = state.veiculos.filter(function (v) { return state.filtro === 'todas' || v.secretaria === state.filtro; });
     $('veiculos-sub').textContent = state.filtro === 'todas' ? 'Por secretaria' : state.filtro;
     if (!list.length) {
+      if (state.mode === 'live' && !state.veiculos.length) { showEmptyLive(); return; }
       box.innerHTML = '<div class="empty"><b>Nenhum veículo aqui</b>Escolha outra secretaria ou cadastre um veículo.</div>';
       return;
     }
