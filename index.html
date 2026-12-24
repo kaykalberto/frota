@@ -46,6 +46,14 @@ h1,h2,h3,p{margin:0}
 .car3d{width:48px;height:48px;perspective:320px;cursor:pointer;will-change:transform}
 .car3d-in{width:100%;height:100%;transform-style:preserve-3d;transition:transform .9s linear}
 .car3d svg{display:block;width:100%;height:100%;filter:drop-shadow(0 2px 3px rgba(0,0,0,.35))}
+.car3d.has-img{width:66px;height:50px;perspective:none}
+.car3d.has-img .car3d-in{transform:none!important;background:#fff;border:2px solid var(--c,#FF6A00);border-radius:12px;box-shadow:0 3px 8px rgba(0,0,0,.28);padding:2px;box-sizing:border-box;overflow:hidden}
+.car-img{display:block;width:100%;height:100%;object-fit:contain;pointer-events:none}
+.fb-car.has-img{width:60px;height:46px;margin:-23px 0 0 -30px;background:#fff;border:2px solid var(--c,#FF6A00);border-radius:12px;box-shadow:0 3px 8px rgba(0,0,0,.25);padding:2px;box-sizing:border-box}
+.vcard-ic img{width:100%;height:100%;object-fit:contain;border-radius:10px}
+.sh-car{width:96px;height:70px;flex:0 0 auto;background:#fff;border:2px solid var(--c,#FF6A00);border-radius:14px;padding:3px;box-sizing:border-box;display:none}
+.sh-car.is-on{display:block}
+.sh-car img{width:100%;height:100%;object-fit:contain;display:block}
 .maplibregl-ctrl-group{background:#fff !important;border:1px solid var(--line) !important;box-shadow:var(--shadow) !important}
 .maplibregl-ctrl-group button+button{border-top:1px solid var(--line) !important}
 .maplibregl-ctrl-bottom-right{bottom:74px !important}
@@ -135,6 +143,7 @@ h1,h2,h3,p{margin:0}
 .sheet.is-open{transform:translateY(0)}
 .sheet-grab{width:38px;height:4px;border-radius:2px;background:#E8D8C8;margin:0 auto 10px}
 .sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
+.sheet-head .sh-car+div{flex:1;min-width:0}
 .sheet-head h2{font-size:18px;letter-spacing:-.01em}
 .sheet-head p{font-size:12px;color:var(--muted);margin-top:2px}
 .sheet-x{appearance:none;border:1px solid var(--line);background:var(--surface2);color:var(--text);width:32px;height:32px;border-radius:50%;font-size:18px;line-height:1;cursor:pointer;flex:0 0 auto}
@@ -268,6 +277,7 @@ h1,h2,h3,p{margin:0}
 <div class="sheet" id="sheet" aria-hidden="true">
   <div class="sheet-grab"></div>
   <div class="sheet-head">
+    <div class="sh-car" id="sh-car"></div>
     <div>
       <h2 id="sh-modelo">—</h2>
       <p id="sh-sub">—</p>
@@ -602,6 +612,42 @@ h1,h2,h3,p{margin:0}
       '<ellipse cx="20" cy="24" rx="11" ry="15" fill="rgba(0,0,0,.22)"/>' + g + '</svg>';
   }
 
+  var CAR_IMG = [
+    { re: /argo/, src: 'carros/argo.png' },
+    { re: /cronos/, src: 'carros/cronos.png' },
+    { re: /uno/, src: 'carros/uno.png' },
+    { re: /strada/, src: 'carros/strada.png' },
+    { re: /dobl/, src: 'carros/doblo.png' },
+    { re: /hilux/, src: 'carros/hilux.png' },
+    { re: /master/, src: 'carros/master.png' },
+    { re: /saveiro/, src: 'carros/saveiro.png' },
+    { re: /ranger/, src: 'carros/ranger.png' },
+    { re: /amarok/, src: 'carros/amarok.png' }
+  ];
+  function carImg(v) {
+    var m = ((v && v.modelo) || '').toLowerCase();
+    for (var i = 0; i < CAR_IMG.length; i++) if (CAR_IMG[i].re.test(m)) return CAR_IMG[i].src;
+    return '';
+  }
+  var _fbSeq = 0;
+  function carThumb(v) {
+    var src = carImg(v);
+    if (src) {
+      var k = 'f' + (++_fbSeq);
+      window.__carFb = window.__carFb || {};
+      window.__carFb[k] = carSvg(bodyType(v), secColor(v.secretaria));
+      return '<img class="car-img" src="' + src + '" data-fb="' + k + '" onerror="carImgFail(this)" alt="">';
+    }
+    return carSvg(bodyType(v), secColor(v.secretaria));
+  }
+  function carImgFail(el) {
+    var k = el.getAttribute('data-fb');
+    var svg = (window.__carFb || {})[k];
+    if (svg && el.parentNode) el.parentNode.innerHTML = svg;
+    var m = el.closest ? el.closest('.car3d') : null;
+    if (m) m.classList.remove('has-img');
+  }
+
   /* ---------- demo ---------- */
   function makeRoute(lat0, lng0, heading, steps, stepKm) {
     var pts = [[lat0, lng0]], lat = lat0, lng = lng0, h = heading;
@@ -781,7 +827,9 @@ h1,h2,h3,p{margin:0}
       var p = fbPos(v);
       el.style.left = p[0] + 'px';
       el.style.top = p[1] + 'px';
-      el.innerHTML = carSvg(bodyType(v), secColor(v.secretaria));
+      if (carImg(v)) { el.classList.add('has-img'); el.style.setProperty('--c', secColor(v.secretaria)); }
+      else el.classList.remove('has-img');
+      el.innerHTML = carThumb(v);
     });
     Array.prototype.forEach.call(fbMap.box.children, function (el) {
       if (!vis[el.getAttribute('data-id')]) el.remove();
@@ -809,8 +857,17 @@ h1,h2,h3,p{margin:0}
       var inner = m.getElement().querySelector('.car3d-in');
       var brg = state.map.getBearing ? state.map.getBearing() : 0;
       var pit = state.map.getPitch ? state.map.getPitch() : 55;
-      inner.style.transform = 'rotateX(' + pit.toFixed(1) + 'deg) rotateZ(' + Math.round((v.rumo || 0) - brg) + 'deg)';
-      inner.innerHTML = carSvg(bodyType(v), secColor(v.secretaria));
+      var src = carImg(v);
+      if (src) {
+        m.getElement().classList.add('has-img');
+        m.getElement().style.setProperty('--c', secColor(v.secretaria));
+        inner.style.transform = '';
+        inner.innerHTML = carThumb(v);
+      } else {
+        m.getElement().classList.remove('has-img');
+        inner.style.transform = 'rotateX(' + pit.toFixed(1) + 'deg) rotateZ(' + Math.round((v.rumo || 0) - brg) + 'deg)';
+        inner.innerHTML = carSvg(bodyType(v), secColor(v.secretaria));
+      }
     });
     Object.keys(state.markers).forEach(function (id) {
       if (!vis[id]) { state.markers[id].remove(); delete state.markers[id]; }
@@ -824,6 +881,7 @@ h1,h2,h3,p{margin:0}
     state.veiculos.forEach(function (v) {
       var m = state.markers[v.id];
       if (!m) return;
+      if (m.getElement().classList.contains('has-img')) return;
       var inner = m.getElement().querySelector('.car3d-in');
       if (inner) inner.style.transform = 'rotateX(' + pit.toFixed(1) + 'deg) rotateZ(' + Math.round((v.rumo || 0) - brg) + 'deg)';
     });
@@ -884,7 +942,7 @@ h1,h2,h3,p{margin:0}
       groups[s].forEach(function (v) {
         var st = isOffline(v) ? 'off' : (isMoving(v) ? 'on' : '');
         html += '<div class="vcard" data-id="' + v.id + '">' +
-          '<div class="vcard-ic">' + carSvg(bodyType(v), secColor(v.secretaria)) + '</div>' +
+          '<div class="vcard-ic">' + carThumb(v) + '</div>' +
           '<div class="vcard-mid"><b>' + esc(v.modelo) + '</b><span>' + esc(v.placa) + ' · ' + esc(v.motorista || 'Sem motorista') + '</span></div>' +
           '<div class="vcard-right"><b><span class="dot ' + st + '"></span>' + (isOffline(v) ? 'Sem sinal' : (isMoving(v) ? Math.round(v.vel) + ' km/h' : 'Parado')) + '</b><span>' + fmtKm(v.kmHoje || 0) + ' hoje</span></div>' +
           '</div>';
@@ -1068,6 +1126,9 @@ h1,h2,h3,p{margin:0}
     if (!v) return;
     $('sh-modelo').textContent = v.modelo;
     $('sh-sub').textContent = v.placa + ' · ' + v.secretaria + ' · ' + (v.motorista || 'Sem motorista');
+    var shc = $('sh-car'), shsrc = carImg(v);
+    if (shsrc) { shc.classList.add('is-on'); shc.style.setProperty('--c', secColor(v.secretaria)); shc.innerHTML = '<img src="' + shsrc + '" alt="" onerror="this.parentNode.classList.remove(\'is-on\')">'; }
+    else { shc.classList.remove('is-on'); shc.innerHTML = ''; }
     updateSheet();
     $('sheet').classList.add('is-open');
     $('sheet').setAttribute('aria-hidden', 'false');
