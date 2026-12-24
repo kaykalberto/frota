@@ -762,6 +762,15 @@ h1,h2,h3,p{margin:0}
     master:  { L: 5.50, W: 2.00, wr: 0.38, prof: [[0,0.40],[0,2.25],[0.20,2.30],[3.90,2.30],[4.60,1.30],[5.35,1.15],[5.50,1.00],[5.50,0.40]], glass: [[0.30,1.30],[0.35,2.20],[3.80,2.20],[4.40,1.30]], ws: [3.90,2.30,4.60,1.30], rw: [0.30,1.30,0.20,2.30] }
   };
 
+  function posOf(v) {
+    if (typeof v.lat === 'number' && typeof v.lng === 'number') return { lat: v.lat, lng: v.lng, real: true };
+    var h = 0, s = String(v.id || '');
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 100000;
+    var ang = (h % 360) * Math.PI / 180;
+    var rad = 0.004 + ((h % 100) / 100) * 0.010;
+    return { lat: -6.0678 + Math.sin(ang) * rad, lng: -49.9020 + Math.cos(ang) * rad, real: false };
+  }
+
   function car3dSpec(modelo) {
     var m = (modelo || '').toLowerCase();
     var keys = Object.keys(CAR3D_SPECS);
@@ -862,7 +871,7 @@ h1,h2,h3,p{margin:0}
         this.scene.add(d);
         this.cars = {};
         cars3d = this;
-        try { syncCars3D(true); window.__err = 'ok'; } catch (e) { window.__err = 'ERR ' + e.message + ' | ' + String(e.stack || '').split('\n').slice(0,3).join(' >> '); }
+        try { syncCars3D(true); } catch (e) { console.warn(e); }
       },
       render: function (gl, matrix) {
         var m = new THREE.Matrix4().fromArray(matrix);
@@ -870,7 +879,6 @@ h1,h2,h3,p{margin:0}
         this.renderer.resetState();
         this.renderer.render(this.scene, this.camera);
         window.__f = (window.__f || 0) + 1;
-        if (window.__f < 4 || window.__f % 30 === 0) document.title = 'R' + window.__f + ' cars ' + Object.keys(this.cars).length + ' v' + state.veiculos.length + ' ' + (window.__err || '');
       }
     };
     state.map.addLayer(layer);
@@ -886,7 +894,7 @@ h1,h2,h3,p{margin:0}
     var targetPx = 46;
     state.veiculos.forEach(function (v) {
       if (state.filtro !== 'todas' && v.secretaria !== state.filtro) return;
-      if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return;
+      var pos = posOf(v);
       vis[v.id] = true;
       var c = cars3d.cars[v.id];
       var sig = (v.modelo || '') + '|' + v.secretaria;
@@ -897,7 +905,7 @@ h1,h2,h3,p{margin:0}
         cars3d.scene.add(c.holder);
         cars3d.cars[v.id] = c;
       }
-      var mc = maplibregl.MercatorCoordinate.fromLngLat([v.lng, v.lat], 0);
+      var mc = maplibregl.MercatorCoordinate.fromLngLat([pos.lng, pos.lat], 0);
       var unit = mc.meterInMercatorCoordinateUnits();
       var s = unit * (targetPx * mpp / c.len);
       c.holder.position.set(mc.x, mc.y, mc.z);
@@ -915,8 +923,8 @@ h1,h2,h3,p{margin:0}
     var best = null, bd = 26;
     state.veiculos.forEach(function (v) {
       if (state.filtro !== 'todas' && v.secretaria !== state.filtro) return;
-      if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return;
-      var p = state.map.project([v.lng, v.lat]);
+      var pos = posOf(v);
+      var p = state.map.project([pos.lng, pos.lat]);
       var dx = p.x - e.point.x, dy = p.y - e.point.y;
       var d = Math.sqrt(dx * dx + dy * dy);
       if (d < bd) { bd = d; best = v; }
@@ -940,8 +948,7 @@ h1,h2,h3,p{margin:0}
     } catch (e) { initFallbackMap(); return; }
     state.map.addControl(new maplibregl.NavigationControl({ showCompass: true, visualizePitch: true }), 'bottom-right');
     state.map.on('load', function () {
-      try { initCars3D(); } catch (e) { cars3d = null; document.title = 'INITERR ' + e.message; }
-      try { var st = state.map.getStyle(); document.title = 'L ' + (st && st.layers ? st.layers.length : -1) + ' has ' + (state.map.getLayer('cars-3d') ? 'Y' : 'N') + ' | ' + (st && st.layers ? st.layers.slice(-3).map(function (l) { return l.id + ':' + l.type; }).join(',') : ''); } catch (e2) { document.title = 'STERR ' + e2.message; }
+      try { initCars3D(); } catch (e) { cars3d = null; console.warn(e); }
       if (cars3d) {
         Object.keys(state.markers).forEach(function (id) { state.markers[id].remove(); delete state.markers[id]; });
       }
@@ -967,14 +974,14 @@ h1,h2,h3,p{margin:0}
     var w = r.width || 390, h = r.height || 300;
     var scale = h / 0.12;
     var cx = -6.0678, cy = -49.9020;
-    return [w / 2 + (v.lng - cy) * scale * Math.cos(cx * Math.PI / 180), h / 2 - (v.lat - cx) * scale];
+    var ps = posOf(v);
+    return [w / 2 + (ps.lng - cy) * scale * Math.cos(cx * Math.PI / 180), h / 2 - (ps.lat - cx) * scale];
   }
 
   function syncFallbackMarkers() {
     var vis = {};
     state.veiculos.forEach(function (v) {
       if (state.filtro !== 'todas' && v.secretaria !== state.filtro) return;
-      if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return;
       vis[v.id] = true;
       var el = fbMap.box.querySelector('[data-id="' + v.id + '"]');
       if (!el) {
@@ -1002,7 +1009,7 @@ h1,h2,h3,p{margin:0}
     var vis = {};
     state.veiculos.forEach(function (v) {
       if (state.filtro !== 'todas' && v.secretaria !== state.filtro) return;
-      if (typeof v.lat !== 'number' || typeof v.lng !== 'number') return;
+      var pos = posOf(v);
       vis[v.id] = true;
       var m = state.markers[v.id];
       if (!m) {
@@ -1010,10 +1017,10 @@ h1,h2,h3,p{margin:0}
         el.className = 'car3d';
         el.innerHTML = '<div class="car3d-in"></div>';
         el.addEventListener('click', function () { openSheet(v.id); });
-        m = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([v.lng, v.lat]).addTo(state.map);
+        m = new maplibregl.Marker({ element: el, anchor: 'center' }).setLngLat([pos.lng, pos.lat]).addTo(state.map);
         state.markers[v.id] = m;
       } else {
-        m.setLngLat([v.lng, v.lat]);
+        m.setLngLat([pos.lng, pos.lat]);
       }
       var inner = m.getElement().querySelector('.car3d-in');
       var brg = state.map.getBearing ? state.map.getBearing() : 0;
@@ -1068,7 +1075,7 @@ h1,h2,h3,p{margin:0}
         $('modal-filtro').classList.remove('is-open');
         renderFiltro(); syncMarkers(); renderVeiculos(); renderAbast(); renderKm();
         if (state.filtro !== 'todas' && state.map) {
-          var pts = state.veiculos.filter(function (v) { return v.secretaria === state.filtro && typeof v.lat === 'number'; }).map(function (v) { return [v.lng, v.lat]; });
+          var pts = state.veiculos.filter(function (v) { return v.secretaria === state.filtro; }).map(function (v) { var ps = posOf(v); return [ps.lng, ps.lat]; });
           if (pts.length) state.map.fitBounds(pts, { padding: [60, 60], maxZoom: 15, duration: 600 });
         }
       });
@@ -1287,7 +1294,7 @@ h1,h2,h3,p{margin:0}
     updateSheet();
     $('sheet').classList.add('is-open');
     $('sheet').setAttribute('aria-hidden', 'false');
-    if (state.map && typeof v.lat === 'number') state.map.easeTo({ center: [v.lng, v.lat], duration: 600 });
+    if (state.map) { var ps = posOf(v); state.map.easeTo({ center: [ps.lng, ps.lat], duration: 600 }); }
   }
 
   function closeSheet() {
