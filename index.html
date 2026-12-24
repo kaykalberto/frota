@@ -216,6 +216,7 @@ h1,h2,h3,p{margin:0}
 </head>
 <body>
 
+<div id="dbg" style="position:fixed;top:56px;left:8px;z-index:9999;background:#000;color:#0f0;font:12px monospace;padding:4px 6px;max-width:92%;white-space:pre-wrap"></div>
 <div id="map"></div>
 
 <header class="top">
@@ -442,6 +443,7 @@ h1,h2,h3,p{margin:0}
 <script>
 (function () {
   'use strict';
+  window.addEventListener('error', function (e) { var d = document.getElementById('dbg'); if (d) d.textContent = 'ERR ' + e.message + ' L' + e.lineno; });
 
   var CFG = {
     apiKey: "AIzaSyBBaeykZP-8xQPS9Z1MBFzXFjIVACcRrno",
@@ -864,10 +866,17 @@ h1,h2,h3,p{margin:0}
         cars3d = this;
       },
       render: function (gl, matrix) {
-        var m = new THREE.Matrix4().fromArray(matrix);
-        this.camera.projectionMatrix = m;
-        this.renderer.resetState();
-        this.renderer.render(this.scene, this.camera);
+        try {
+          var m = new THREE.Matrix4().fromArray(matrix);
+          this.camera.projectionMatrix = m;
+          this.renderer.resetState();
+          this.renderer.render(this.scene, this.camera);
+          var d = document.getElementById('dbg');
+          if (d) d.textContent = 'pitch ' + state.map.getPitch().toFixed(0) + ' cars ' + Object.keys(this.cars).length + ' ok';
+        } catch (e) {
+          var d2 = document.getElementById('dbg');
+          if (d2) d2.textContent = 'RENDER ERR ' + e.message;
+        }
       }
     };
     state.map.addLayer(layer);
