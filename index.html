@@ -749,17 +749,84 @@ h1,h2,h3,p{margin:0}
   /* ---------- mapa ---------- */
   /* ---------- carros 3D ---------- */
   var cars3d = null;
+  /* Medidas reais (m): comprimento, largura, altura, entre-eixos e caçamba.
+     Fonte: fichas técnicas Fiat, VW, Toyota, Ford e Renault (2024). */
   var CAR3D_SPECS = {
-    argo:    { L: 4.00, W: 1.72, wr: 0.32, prof: [[0,0.30],[0.02,0.95],[0.45,1.45],[2.05,1.46],[2.70,0.98],[3.85,0.86],[4.00,0.76],[4.00,0.30]], glass: [[0.55,1.00],[0.80,1.40],[1.95,1.40],[2.55,1.00]], ws: [2.05,1.46,2.70,0.98], rw: [0.55,1.00,0.45,1.45] },
-    uno:     { L: 3.80, W: 1.68, wr: 0.31, prof: [[0,0.30],[0.02,1.00],[0.30,1.50],[2.00,1.52],[2.60,1.02],[3.65,0.90],[3.80,0.80],[3.80,0.30]], glass: [[0.40,1.05],[0.60,1.45],[1.90,1.45],[2.45,1.05]], ws: [2.00,1.52,2.60,1.02], rw: [0.40,1.05,0.30,1.50] },
-    cronos:  { L: 4.40, W: 1.74, wr: 0.33, prof: [[0,0.30],[0.02,0.92],[0.80,0.98],[1.20,1.42],[2.35,1.45],[3.05,0.98],[4.25,0.86],[4.40,0.76],[4.40,0.30]], glass: [[1.05,1.00],[1.30,1.38],[2.25,1.38],[2.90,1.00]], ws: [2.35,1.45,3.05,0.98], rw: [1.05,1.00,1.20,1.42] },
-    strada:  { L: 4.50, W: 1.76, wr: 0.34, prof: [[0,0.35],[0,1.00],[1.50,1.00],[1.55,1.45],[2.55,1.48],[3.15,1.00],[4.35,0.88],[4.50,0.78],[4.50,0.35]], glass: [[1.70,1.02],[1.85,1.42],[2.45,1.42],[3.00,1.02]], ws: [2.55,1.48,3.15,1.00], rw: [1.70,1.02,1.55,1.45] },
-    saveiro: { L: 4.50, W: 1.76, wr: 0.34, prof: [[0,0.35],[0,0.98],[1.45,0.98],[1.50,1.44],[2.50,1.46],[3.10,0.98],[4.35,0.86],[4.50,0.76],[4.50,0.35]], glass: [[1.65,1.00],[1.80,1.40],[2.40,1.40],[2.95,1.00]], ws: [2.50,1.46,3.10,0.98], rw: [1.65,1.00,1.50,1.44] },
-    hilux:   { L: 5.30, W: 1.86, wr: 0.38, prof: [[0,0.40],[0,1.05],[1.75,1.05],[1.80,1.80],[3.05,1.82],[3.70,1.10],[5.15,1.00],[5.30,0.90],[5.30,0.40]], glass: [[1.95,1.12],[2.10,1.76],[2.95,1.76],[3.55,1.12]], ws: [3.05,1.82,3.70,1.10], rw: [1.95,1.12,1.80,1.80] },
-    ranger:  { L: 5.30, W: 1.86, wr: 0.38, prof: [[0,0.40],[0,1.05],[1.70,1.05],[1.75,1.80],[3.00,1.82],[3.65,1.10],[5.15,1.00],[5.30,0.90],[5.30,0.40]], glass: [[1.90,1.12],[2.05,1.76],[2.90,1.76],[3.50,1.12]], ws: [3.00,1.82,3.65,1.10], rw: [1.90,1.12,1.75,1.80] },
-    amarok:  { L: 5.25, W: 1.86, wr: 0.38, prof: [[0,0.40],[0,1.05],[1.70,1.05],[1.75,1.80],[3.00,1.82],[3.65,1.10],[5.10,1.00],[5.25,0.90],[5.25,0.40]], glass: [[1.90,1.12],[2.05,1.76],[2.90,1.76],[3.50,1.12]], ws: [3.00,1.82,3.65,1.10], rw: [1.90,1.12,1.75,1.80] },
-    doblo:   { L: 4.40, W: 1.78, wr: 0.33, prof: [[0,0.35],[0,1.80],[0.15,1.86],[2.90,1.86],[3.60,1.15],[4.25,1.00],[4.40,0.85],[4.40,0.35]], glass: [[0.30,1.15],[0.35,1.75],[2.80,1.75],[3.40,1.15]], ws: [2.90,1.86,3.60,1.15], rw: [0.30,1.15,0.15,1.86] },
-    master:  { L: 5.50, W: 2.00, wr: 0.38, prof: [[0,0.40],[0,2.25],[0.20,2.30],[3.90,2.30],[4.60,1.30],[5.35,1.15],[5.50,1.00],[5.50,0.40]], glass: [[0.30,1.30],[0.35,2.20],[3.80,2.20],[4.40,1.30]], ws: [3.90,2.30,4.60,1.30], rw: [0.30,1.30,0.20,2.30] }
+    argo: {
+      L: 4.00, W: 1.72, wc: 1.52, H: 1.50, wr: 0.31, axR: 0.66, axF: 3.18, belt: 0.98, cabFront: 2.55, nose: 0.80, tail: 0.80,
+      body: [[0,0.22],[0.02,0.78],[0.10,0.98],[2.55,0.98],[3.70,0.90],[3.95,0.82],[4.00,0.72],[4.00,0.22]],
+      cabin: [[0.10,0.98],[0.50,1.44],[0.62,1.50],[1.90,1.50],[2.02,1.45],[2.55,0.98]],
+      glass: [[0.32,1.02],[0.62,1.42],[1.88,1.42],[2.38,1.02]],
+      ws: [2.02,1.45,2.55,0.98], rw: [0.10,0.98,0.50,1.44]
+    },
+    uno: {
+      L: 3.77, W: 1.64, wc: 1.44, H: 1.48, wr: 0.29, axR: 0.55, axF: 2.93, belt: 0.98, cabFront: 2.40, nose: 0.84, tail: 0.90,
+      body: [[0,0.22],[0.02,0.90],[0.06,0.98],[2.40,0.98],[3.50,0.92],[3.70,0.84],[3.77,0.72],[3.77,0.22]],
+      cabin: [[0.06,0.98],[0.22,1.42],[0.34,1.48],[1.80,1.48],[1.92,1.44],[2.40,0.98]],
+      glass: [[0.24,1.02],[0.40,1.40],[1.78,1.40],[2.24,1.02]],
+      ws: [1.92,1.44,2.40,0.98], rw: [0.06,0.98,0.22,1.42]
+    },
+    cronos: {
+      L: 4.36, W: 1.73, wc: 1.53, H: 1.51, wr: 0.31, axR: 0.90, axF: 3.42, belt: 0.98, cabFront: 2.65, nose: 0.82, tail: 0.90,
+      body: [[0,0.22],[0.02,0.88],[0.10,0.95],[0.75,0.95],[2.65,0.98],[3.95,0.90],[4.28,0.82],[4.36,0.72],[4.36,0.22]],
+      cabin: [[0.75,0.95],[1.12,1.46],[1.22,1.51],[2.00,1.51],[2.12,1.46],[2.65,0.98]],
+      glass: [[0.95,1.00],[1.22,1.43],[1.98,1.43],[2.48,1.02]],
+      ws: [2.12,1.46,2.65,0.98], rw: [0.75,0.95,1.12,1.46]
+    },
+    strada: {
+      L: 4.47, W: 1.73, wc: 1.53, H: 1.60, wr: 0.34, axR: 0.95, axF: 3.69, belt: 1.05, cabFront: 3.05, nose: 0.88, tail: 1.00,
+      body: [[0,0.30],[0,0.72],[1.30,0.72],[1.30,1.05],[3.05,1.05],[4.10,0.98],[4.38,0.88],[4.47,0.76],[4.47,0.30]],
+      cabin: [[1.30,1.05],[1.55,1.55],[1.65,1.60],[2.50,1.60],[2.62,1.55],[3.05,1.05]],
+      glass: [[1.50,1.09],[1.68,1.52],[2.48,1.52],[2.88,1.09]],
+      ws: [2.62,1.55,3.05,1.05], rw: [1.30,1.05,1.55,1.55],
+      bed: { x0: 0, x1: 1.30, floor: 0.72, rail: 1.05 }
+    },
+    saveiro: {
+      L: 4.49, W: 1.72, wc: 1.52, H: 1.52, wr: 0.33, axR: 0.95, axF: 3.70, belt: 1.02, cabFront: 3.05, nose: 0.86, tail: 0.98,
+      body: [[0,0.30],[0,0.70],[1.45,0.70],[1.45,1.02],[3.05,1.02],[4.10,0.95],[4.40,0.86],[4.49,0.74],[4.49,0.30]],
+      cabin: [[1.45,1.02],[1.70,1.48],[1.80,1.52],[2.50,1.52],[2.62,1.48],[3.05,1.02]],
+      glass: [[1.65,1.06],[1.82,1.45],[2.48,1.45],[2.88,1.06]],
+      ws: [2.62,1.48,3.05,1.02], rw: [1.45,1.02,1.70,1.48],
+      bed: { x0: 0, x1: 1.45, floor: 0.70, rail: 1.02 }
+    },
+    hilux: {
+      L: 5.325, W: 1.855, wc: 1.66, H: 1.815, wr: 0.39, axR: 1.05, axF: 4.135, belt: 1.20, cabFront: 3.75, nose: 1.02, tail: 1.15,
+      body: [[0,0.35],[0,0.85],[1.55,0.85],[1.55,1.20],[3.75,1.20],[4.80,1.12],[5.20,1.02],[5.325,0.90],[5.325,0.35]],
+      cabin: [[1.55,1.20],[1.85,1.76],[1.98,1.815],[3.05,1.815],[3.20,1.76],[3.75,1.20]],
+      glass: [[1.80,1.24],[2.00,1.72],[3.02,1.72],[3.50,1.24]],
+      ws: [3.20,1.76,3.75,1.20], rw: [1.55,1.20,1.85,1.76],
+      bed: { x0: 0, x1: 1.55, floor: 0.85, rail: 1.20 }
+    },
+    ranger: {
+      L: 5.37, W: 1.918, wc: 1.72, H: 1.884, wr: 0.40, axR: 1.10, axF: 4.37, belt: 1.22, cabFront: 3.80, nose: 1.04, tail: 1.18,
+      body: [[0,0.35],[0,0.88],[1.55,0.88],[1.55,1.22],[3.80,1.22],[4.85,1.14],[5.25,1.04],[5.37,0.92],[5.37,0.35]],
+      cabin: [[1.55,1.22],[1.85,1.82],[1.98,1.884],[3.10,1.884],[3.25,1.82],[3.80,1.22]],
+      glass: [[1.80,1.26],[2.00,1.78],[3.07,1.78],[3.55,1.26]],
+      ws: [3.25,1.82,3.80,1.22], rw: [1.55,1.22,1.85,1.82],
+      bed: { x0: 0, x1: 1.55, floor: 0.88, rail: 1.22 }
+    },
+    amarok: {
+      L: 5.254, W: 1.944, wc: 1.74, H: 1.834, wr: 0.39, axR: 1.05, axF: 4.15, belt: 1.20, cabFront: 3.75, nose: 1.02, tail: 1.15,
+      body: [[0,0.35],[0,0.86],[1.55,0.86],[1.55,1.20],[3.75,1.20],[4.75,1.12],[5.15,1.02],[5.254,0.90],[5.254,0.35]],
+      cabin: [[1.55,1.20],[1.85,1.78],[1.98,1.834],[3.05,1.834],[3.20,1.78],[3.75,1.20]],
+      glass: [[1.80,1.24],[2.00,1.74],[3.02,1.74],[3.50,1.24]],
+      ws: [3.20,1.78,3.75,1.20], rw: [1.55,1.20,1.85,1.78],
+      bed: { x0: 0, x1: 1.55, floor: 0.86, rail: 1.20 }
+    },
+    doblo: {
+      L: 4.403, W: 1.848, wc: 1.78, H: 1.796, wr: 0.33, axR: 0.73, axF: 3.51, belt: 1.10, cabFront: 3.55, nose: 0.90, tail: 1.05,
+      body: [[0,0.25],[0,1.10],[3.55,1.10],[4.10,1.00],[4.35,0.90],[4.403,0.78],[4.403,0.25]],
+      cabin: [[0.05,1.10],[0.10,1.75],[0.20,1.796],[2.95,1.796],[3.10,1.75],[3.55,1.10]],
+      glass: [[2.15,1.14],[2.25,1.70],[2.90,1.70],[3.30,1.14]],
+      ws: [3.10,1.75,3.55,1.10], rw: null
+    },
+    master: {
+      L: 5.075, W: 2.07, wc: 2.00, H: 2.307, wr: 0.36, axR: 0.87, axF: 4.05, belt: 1.25, cabFront: 4.15, nose: 1.00, tail: 1.20,
+      body: [[0,0.30],[0,1.25],[4.15,1.25],[4.70,1.12],[5.00,1.00],[5.075,0.88],[5.075,0.30]],
+      cabin: [[0.05,1.25],[0.10,2.25],[0.20,2.307],[3.55,2.307],[3.70,2.25],[4.15,1.25]],
+      glass: [[2.70,1.30],[2.80,2.20],[3.50,2.20],[3.90,1.30]],
+      ws: [3.70,2.25,4.15,1.25], rw: null
+    }
   };
 
   function posOf(v) {
@@ -775,18 +842,20 @@ h1,h2,h3,p{margin:0}
   }
 
   function car3dSpec(modelo) {
-    var m = (modelo || '').toLowerCase();
+    var m = String(modelo || '').toLowerCase();
+    if (m.normalize) m = m.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     var keys = Object.keys(CAR3D_SPECS);
     for (var i = 0; i < keys.length; i++) if (m.indexOf(keys[i]) >= 0) return CAR3D_SPECS[keys[i]];
     return CAR3D_SPECS.argo;
   }
 
-  function addCarQuad(parent, a, b, w, mat) {
+  function addCarQuad(parent, a, b, w, mat, off) {
     var dx = b[0] - a[0], dy = b[1] - a[1];
     var len = Math.sqrt(dx * dx + dy * dy) || 1;
     var nx = -dy / len, ny = dx / len;
-    var ax = a[0] + nx * 0.03, ay = a[1] + ny * 0.03;
-    var bx = b[0] + nx * 0.03, by = b[1] + ny * 0.03;
+    var o = (off === undefined ? 0.03 : off);
+    var ax = a[0] + nx * o, ay = a[1] + ny * o;
+    var bx = b[0] + nx * o, by = b[1] + ny * o;
     var geo = new THREE.BufferGeometry();
     var v = new Float32Array([
       ax, ay, -w,  ax, ay, w,  bx, by, w,
@@ -795,6 +864,22 @@ h1,h2,h3,p{margin:0}
     geo.setAttribute('position', new THREE.BufferAttribute(v, 3));
     geo.computeVertexNormals();
     parent.add(new THREE.Mesh(geo, mat));
+  }
+
+  function carShape(pts) {
+    var s = new THREE.Shape();
+    pts.forEach(function (p, i) { if (i === 0) s.moveTo(p[0], p[1]); else s.lineTo(p[0], p[1]); });
+    s.closePath();
+    return s;
+  }
+
+  function carExtrude(pts, depth, bevel) {
+    var geo = new THREE.ExtrudeGeometry(carShape(pts), {
+      depth: depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel,
+      bevelSegments: 2, steps: 1, curveSegments: 4
+    });
+    geo.translate(0, 0, -depth / 2);
+    return geo;
   }
 
   function makeCar3D(v) {
@@ -806,50 +891,93 @@ h1,h2,h3,p{margin:0}
     g.add(inner);
 
     var bodyMat = new THREE.MeshLambertMaterial({ color: col });
-    var glassMat = new THREE.MeshLambertMaterial({ color: 0x1f2a36 });
-    var tireMat = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
-    var lightMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
+    var darkMat = new THREE.MeshLambertMaterial({ color: 0x20252b });
+    var glassMat = new THREE.MeshLambertMaterial({ color: 0x1d2a36, side: THREE.DoubleSide });
+    var tireMat = new THREE.MeshLambertMaterial({ color: 0x151515 });
+    var rimMat = new THREE.MeshLambertMaterial({ color: 0xc3c9cf });
+    var lightMat = new THREE.MeshBasicMaterial({ color: 0xfff4c8 });
     var tailMat = new THREE.MeshBasicMaterial({ color: 0xd93a2b });
 
-    var shape = new THREE.Shape();
-    sp.prof.forEach(function (p, i) { if (i === 0) shape.moveTo(p[0], p[1]); else shape.lineTo(p[0], p[1]); });
-    shape.closePath();
-    var bodyGeo = new THREE.ExtrudeGeometry(shape, { depth: sp.W, bevelEnabled: true, bevelThickness: 0.05, bevelSize: 0.05, bevelSegments: 1, steps: 1 });
-    bodyGeo.translate(0, 0, -sp.W / 2);
-    inner.add(new THREE.Mesh(bodyGeo, bodyMat));
+    var W = sp.W, Wc = sp.wc;
 
-    var gs = new THREE.Shape();
-    sp.glass.forEach(function (p, i) { if (i === 0) gs.moveTo(p[0], p[1]); else gs.lineTo(p[0], p[1]); });
-    gs.closePath();
-    var glassGeo = new THREE.ExtrudeGeometry(gs, { depth: sp.W + 0.16, bevelEnabled: false, steps: 1 });
-    glassGeo.translate(0, 0, -(sp.W + 0.16) / 2);
-    inner.add(new THREE.Mesh(glassGeo, glassMat));
+    // carroceria (parte de baixo, largura total)
+    inner.add(new THREE.Mesh(carExtrude(sp.body, W - 0.08, 0.04), bodyMat));
+    // cabine (mais estreita que a carroceria, como num carro de verdade)
+    inner.add(new THREE.Mesh(carExtrude(sp.cabin, Wc - 0.10, 0.05), bodyMat));
 
-    addCarQuad(inner, [sp.ws[0], sp.ws[1]], [sp.ws[2], sp.ws[3]], sp.W / 2 + 0.06, glassMat);
-    addCarQuad(inner, [sp.rw[0], sp.rw[1]], [sp.rw[2], sp.rw[3]], sp.W / 2 + 0.06, glassMat);
+    // vidros laterais
+    var gs = new THREE.ShapeGeometry(carShape(sp.glass));
+    [1, -1].forEach(function (s) {
+      var m = new THREE.Mesh(gs, glassMat);
+      m.position.z = s * (Wc / 2 + 0.012);
+      inner.add(m);
+    });
+    // para-brisa e vidro traseiro
+    addCarQuad(inner, [sp.ws[0], sp.ws[1]], [sp.ws[2], sp.ws[3]], Wc / 2 - 0.03, glassMat, 0.02);
+    if (sp.rw) addCarQuad(inner, [sp.rw[0], sp.rw[1]], [sp.rw[2], sp.rw[3]], Wc / 2 - 0.03, glassMat, 0.02);
 
-    var wr = sp.wr;
-    var wgeo = new THREE.CylinderGeometry(wr, wr, 0.24, 10);
+    // rodas com aro
+    var wgeo = new THREE.CylinderGeometry(sp.wr, sp.wr, 0.22, 14);
     wgeo.rotateX(Math.PI / 2);
-    var axF = sp.L * 0.78, axR = sp.L * 0.22;
-    [[axF, 1], [axF, -1], [axR, 1], [axR, -1]].forEach(function (w) {
-      var wh = new THREE.Mesh(wgeo, tireMat);
-      wh.position.set(w[0], wr, w[1] * (sp.W / 2 - 0.05));
-      inner.add(wh);
+    var rgeo = new THREE.CylinderGeometry(sp.wr * 0.58, sp.wr * 0.58, 0.235, 12);
+    rgeo.rotateX(Math.PI / 2);
+    [sp.axF, sp.axR].forEach(function (ax) {
+      [1, -1].forEach(function (s) {
+        var wh = new THREE.Mesh(wgeo, tireMat);
+        wh.position.set(ax, sp.wr, s * (W / 2 - 0.10));
+        inner.add(wh);
+        var rm = new THREE.Mesh(rgeo, rimMat);
+        rm.position.set(ax, sp.wr, s * (W / 2 - 0.10));
+        inner.add(rm);
+      });
     });
 
-    var lg = new THREE.BoxGeometry(0.06, 0.14, 0.34);
-    [0.5, -0.5].forEach(function (s) {
-      var l = new THREE.Mesh(lg, lightMat);
-      l.position.set(sp.L - 0.02, 0.72, s * sp.W * 0.5);
+    // faróis, lanternas, grade e para-choques
+    var hl = new THREE.BoxGeometry(0.06, 0.13, 0.30);
+    [1, -1].forEach(function (s) {
+      var l = new THREE.Mesh(hl, lightMat);
+      l.position.set(sp.L - 0.02, sp.nose - 0.16, s * (W / 2 - 0.26));
       inner.add(l);
     });
-    var tg = new THREE.BoxGeometry(0.05, 0.16, 0.3);
-    [0.55, -0.55].forEach(function (s) {
-      var l = new THREE.Mesh(tg, tailMat);
-      l.position.set(0.0, 0.85, s * sp.W * 0.5);
+    var tl = new THREE.BoxGeometry(0.05, 0.16, 0.24);
+    [1, -1].forEach(function (s) {
+      var l = new THREE.Mesh(tl, tailMat);
+      l.position.set(0.02, sp.tail - 0.18, s * (W / 2 - 0.22));
       inner.add(l);
     });
+    var gr = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.14, W * 0.42), darkMat);
+    gr.position.set(sp.L - 0.01, sp.nose - 0.30, 0);
+    inner.add(gr);
+    var bf = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, W * 0.96), darkMat);
+    bf.position.set(sp.L - 0.03, 0.30, 0);
+    inner.add(bf);
+    var br = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.16, W * 0.96), darkMat);
+    br.position.set(0.03, 0.30, 0);
+    inner.add(br);
+
+    // retrovisores
+    var mg = new THREE.BoxGeometry(0.10, 0.08, 0.16);
+    [1, -1].forEach(function (s) {
+      var m = new THREE.Mesh(mg, bodyMat);
+      m.position.set(sp.cabFront - 0.12, sp.belt + 0.10, s * (W / 2 + 0.05));
+      inner.add(m);
+    });
+
+    // caçamba aberta (picapes)
+    if (sp.bed) {
+      var b = sp.bed;
+      var fl = new THREE.Mesh(new THREE.BoxGeometry(b.x1 - b.x0 - 0.10, 0.03, W - 0.16), darkMat);
+      fl.position.set((b.x0 + b.x1) / 2, b.floor + 0.015, 0);
+      inner.add(fl);
+      [1, -1].forEach(function (s) {
+        var w = new THREE.Mesh(new THREE.BoxGeometry(b.x1 - b.x0, b.rail - b.floor, 0.07), bodyMat);
+        w.position.set((b.x0 + b.x1) / 2, (b.floor + b.rail) / 2, s * (W / 2 - 0.035));
+        inner.add(w);
+      });
+      var tg = new THREE.Mesh(new THREE.BoxGeometry(0.07, b.rail - b.floor, W - 0.14), bodyMat);
+      tg.position.set(b.x0 + 0.035, (b.floor + b.rail) / 2, 0);
+      inner.add(tg);
+    }
 
     g.rotation.x = Math.PI / 2;
     var holder = new THREE.Group();
@@ -866,22 +994,49 @@ h1,h2,h3,p{margin:0}
       onAdd: function (map, gl) {
         this.camera = new THREE.Camera();
         this.scene = new THREE.Scene();
-        this.renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: false });
+        this.renderer = new THREE.WebGLRenderer({ canvas: map.getCanvas(), context: gl, antialias: true });
         this.renderer.autoClear = false;
-        this.scene.add(new THREE.AmbientLight(0xffffff, 0.95));
-        var d = new THREE.DirectionalLight(0xffffff, 0.55);
-        d.position.set(0.4, 0.8, 1);
+        this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8a8f96, 0.95));
+        var d = new THREE.DirectionalLight(0xffffff, 0.7);
+        d.position.set(0.5, 0.9, 1);
         this.scene.add(d);
+        var d2 = new THREE.DirectionalLight(0xffffff, 0.25);
+        d2.position.set(-0.6, -0.4, 0.6);
+        this.scene.add(d2);
         this.cars = {};
+        this._m = new THREE.Matrix4();
         cars3d = this;
         try { syncCars3D(true); } catch (e) { console.warn(e); }
       },
       render: function (gl, matrix) {
-        var m = new THREE.Matrix4().fromArray(matrix);
-        this.camera.projectionMatrix = m;
+        this._m.fromArray(matrix);
+        this.camera.projectionMatrix.copy(this._m);
+        var now = (typeof performance !== 'undefined' ? performance.now() : Date.now());
+        var dt = Math.min(0.12, (now - (this._last || now)) / 1000);
+        this._last = now;
+        var k = 1 - Math.exp(-dt * 7);
+        var moving = false;
+        for (var id in this.cars) {
+          var c = this.cars[id];
+          if (!c.tgt) continue;
+          if (c.curLat === undefined) { c.curLat = c.tgt.lat; c.curLng = c.tgt.lng; c.curRumo = c.tgt.rumo; }
+          var dLat = c.tgt.lat - c.curLat, dLng = c.tgt.lng - c.curLng;
+          var dR = c.tgt.rumo - c.curRumo;
+          while (dR > 180) dR -= 360;
+          while (dR < -180) dR += 360;
+          if (Math.abs(dLat) > 1e-7 || Math.abs(dLng) > 1e-7 || Math.abs(dR) > 0.3) {
+            c.curLat += dLat * k; c.curLng += dLng * k; c.curRumo += dR * k;
+            moving = true;
+          } else {
+            c.curLat = c.tgt.lat; c.curLng = c.tgt.lng; c.curRumo = c.tgt.rumo;
+          }
+          var mc = maplibregl.MercatorCoordinate.fromLngLat([c.curLng, c.curLat], 0);
+          c.holder.position.set(mc.x, mc.y, mc.z);
+          c.holder.rotation.z = (c.curRumo - 90) * Math.PI / 180;
+        }
         this.renderer.resetState();
         this.renderer.render(this.scene, this.camera);
-        window.__f = (window.__f || 0) + 1;
+        if (moving) state.map.triggerRepaint();
       }
     };
     state.map.addLayer(layer);
@@ -894,7 +1049,7 @@ h1,h2,h3,p{margin:0}
     var zoom = state.map.getZoom();
     var ctr = state.map.getCenter();
     var mpp = 156543.03392 * Math.cos(ctr.lat * Math.PI / 180) / Math.pow(2, zoom);
-    var targetPx = 46;
+    var targetPx = 34;
     state.veiculos.forEach(function (v) {
       if (state.filtro !== 'todas' && v.secretaria !== state.filtro) return;
       var pos = posOf(v);
@@ -911,9 +1066,9 @@ h1,h2,h3,p{margin:0}
       var mc = maplibregl.MercatorCoordinate.fromLngLat([pos.lng, pos.lat], 0);
       var unit = mc.meterInMercatorCoordinateUnits();
       var s = unit * (targetPx * mpp / c.len);
-      c.holder.position.set(mc.x, mc.y, mc.z);
       c.holder.scale.set(s, s, s);
-      c.holder.rotation.z = ((v.rumo || 0) - 90) * Math.PI / 180;
+      c.tgt = { lat: pos.lat, lng: pos.lng, rumo: v.rumo || 0 };
+      if (c.curLat === undefined) { c.curLat = pos.lat; c.curLng = pos.lng; c.curRumo = v.rumo || 0; }
     });
     Object.keys(cars3d.cars).forEach(function (id) {
       if (!vis[id]) { cars3d.scene.remove(cars3d.cars[id].holder); delete cars3d.cars[id]; }
@@ -923,7 +1078,7 @@ h1,h2,h3,p{margin:0}
 
   function onMapClick(e) {
     if (!cars3d || !state.map) return;
-    var best = null, bd = 26;
+    var best = null, bd = 20;
     state.veiculos.forEach(function (v) {
       if (state.filtro !== 'todas' && v.secretaria !== state.filtro) return;
       var pos = posOf(v);
@@ -945,7 +1100,13 @@ h1,h2,h3,p{margin:0}
         zoom: 13.6,
         pitch: 45,
         bearing: -18,
-        antialias: false,
+        maxPitch: 60,
+        antialias: true,
+        pixelRatio: Math.min(window.devicePixelRatio || 1, 1.5),
+        fadeDuration: 180,
+        refreshExpiredTiles: false,
+        maxTileCacheSize: 300,
+        renderWorldCopies: false,
         attributionControl: { compact: true }
       });
     } catch (e) { initFallbackMap(); return; }
